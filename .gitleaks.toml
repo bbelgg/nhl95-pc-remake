@@ -1,0 +1,12 @@
+# For gitleaks, which looks for passwords and keys: gitleaks git . --max-archive-depth 3
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Names of poses in the 3D players' data"
+paths = ['''hd/players/source/.*/index\.json\.xz''']
+
+[[allowlists]]
+description = "The WebSocket handshake of a health check: any 16 bytes, not a secret"
+regexTarget = "line"
+regexes = ['''Sec-WebSocket-Key: ''']

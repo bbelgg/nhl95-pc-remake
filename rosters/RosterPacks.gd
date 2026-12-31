@@ -1,0 +1,172 @@
+class_name RosterPacks
+extends RefCounted
+## The roster sets besides NHL 94-95. Each is a pack: a folder with a pack.json, the five databases and
+## the classic colours of its own teams (docs/PACKS.md, tools/roster-pack.py). A pack holds only data and
+## pictures. One that is broken is left out, and `problems` says why.
+
+const FORMAT := 1
+const DATABASES := ["TEAMS", "KEY", "ATT", "CAREER", "SEASON"]
+const TEAM_RECORD := 0x2e8
+const PALETTE_RECORD := 0x1c0
+const FIRST_PALETTE := 29          # after the 28 of the original game and the grey one
+const MOST_TEAMS := 64
+
+## The packs that a build has inside or the project beside it, then those of the player
+static var places := ["res://private/packs/", "user://packs/"]
+static var problems := {}          # folder -> what is wrong with it
+static var _packs = null           # set number -> Pack, in the order of the numbers
+
+class Pack extends RefCounted:
+	var id := ""                   # its folder; never changes
+	var version := 0
+	var name := ""
+	var number := 0                # of the set, in saved games, leagues and online
+	var tag := ""                  # of its kits and logo files: SM27 of SM27-TAP.svg
+	var short := ""                # after a team's name in a list of several sets
+	var logos_also := ""           # the tag whose logo a team without its own has
+	var lineup_intro := false      # the starting lineup before the match in place of the anthem
+	var teams: Array = []          # {code, original, swap}: the last two for a club of the original game
+	var kits := {}                 # code -> {stripe, pads, leather, home, road}
+	var dir := ""
+	var codes: Array = []          # as in TEAMS.DB
+	var palettes: Array = []       # the place of each team in RosterSets.palette_files
+	var data := {}                 # the databases, "HOME" and "AWAY"
+	var digest := ""               # of the databases: a match is the same only with the same ones
+
+static func all() -> Dictionary:
+	if _packs == null:
+		_load()
+	return _packs
+
+static func of(number: int) -> Pack:
+	return all().get(number)
+
+## The places or what is in them changed.
+static func refresh() -> void:
+	_packs = null
+
+static func _load() -> void:
+	_packs = {}
+	problems = {}
+	var found := {}
+	for place: String in places:
+		if not DirAccess.dir_exists_absolute(place):
+			continue
+		for folder in DirAccess.get_directories_at(place):
+			var dir := place.path_join(folder) + "/"
+			if folder.begins_with(".") or not FileAccess.file_exists(dir + "pack.json"):
+				continue
+			var pack := Pack.new()
+			var wrong := _read(dir, pack)
+			if wrong == "" and found.has(pack.number):
+				wrong = "" if found[pack.number].id == pack.id else "the set number of another pack"
+			elif wrong == "":
+				found[pack.number] = pack
+			if wrong != "":
+				problems[dir] = wrong
+				push_warning("Roster pack %s: %s" % [dir, wrong])
+	var numbers := found.keys()
+	numbers.sort()
+	var at := FIRST_PALETTE
+	for n: int in numbers:
+		var pack: Pack = found[n]
+		for team: Dictionary in pack.teams:
+			if team.original >= 0 and not team.swap:
+				pack.palettes.append(team.original)
+			else:
+				pack.palettes.append(at)
+				at += 1
+		_packs[n] = pack
+
+## Fills `pack`; returns what is wrong, "" when nothing is.
+static func _read(dir: String, pack: Pack) -> String:
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(dir + "pack.json")) != OK or not json.data is Dictionary:
+		return "pack.json cannot be read"
+	var info: Dictionary = json.data
+	if int(_number(info.get("format"))) != FORMAT:
+		return "made for another version of the game"
+	pack.dir = dir
+	pack.id = str(info.get("id", ""))
+	pack.version = _number(info.get("version"))
+	pack.name = str(info.get("name", ""))
+	pack.number = _number(info.get("set"))
+	pack.tag = str(info.get("tag", ""))
+	pack.short = str(info.get("short", pack.name))
+	pack.logos_also = str(info.get("logos_also", ""))
+	pack.lineup_intro = info.get("lineup_intro") == true
+	if not pack.id.is_valid_filename() or pack.id != dir.trim_suffix("/").get_file() or pack.name == "" \
+			or not pack.tag.is_valid_identifier():
+		return "no proper ID, name or tag"
+	if pack.number < 1 or pack.number > 250 or RosterSets.reserved_id(pack.number, pack.id) != pack.id:
+		return "not its own set number"
+	var sums = info.get("files")
+	if not sums is Dictionary:
+		return "no checksums"
+	for n: String in DATABASES + ["HOME", "AWAY"]:
+		var file := n.to_lower() + (".db" if n in DATABASES else "pals.bin")
+		if not FileAccess.file_exists(dir + file) or sums.get(file) != FileAccess.get_sha256(dir + file):
+			return file + " is missing or damaged"
+		pack.data[n] = FileAccess.get_file_as_bytes(dir + file)
+	var own := 0
+	for row in info.get("teams") if info.get("teams") is Array else []:
+		if not row is Dictionary or not row.get("code") is String:
+			return "a team without a code"
+		var original := _number(row.get("original")) if row.has("original") else -1
+		if original < -1 or original > 27:
+			return "no club %d in the original game" % original
+		pack.teams.append({"code": row.code, "original": original, "swap": original >= 0 and row.get("swap") == true})
+		own += int(original < 0)
+	var count := pack.teams.size()
+	if count < 1 or count > MOST_TEAMS or pack.data["TEAMS"].size() != count * TEAM_RECORD:
+		return "TEAMS.DB is of another number of teams"
+	if pack.data["HOME"].size() != own * PALETTE_RECORD or pack.data["AWAY"].size() != own * PALETTE_RECORD:
+		return "the colours are of another number of teams"
+	if Database.open(pack.data["TEAMS"], pack.data["KEY"], pack.data["ATT"]) == null:
+		return "the databases cannot be read"
+	for t in count:
+		pack.codes.append(Database.cstring(pack.data["TEAMS"], t * TEAM_RECORD, 5))
+	var kits = info.get("kits")
+	for code in kits if kits is Dictionary else {}:
+		if not _is_kit(kits[code]):
+			return "the kit of %s" % code
+		pack.kits[code] = kits[code]
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	for n: String in DATABASES:
+		hash.update(str(pack.data[n].size()).to_ascii_buffer())
+		hash.update(pack.data[n])
+	pack.digest = hash.finish().hex_encode().left(16)
+	return ""
+
+static func _number(v) -> int:
+	return int(v) if (v is int or v is float) and absf(float(v)) < 1e9 else -2
+
+static func _is_kit(kit) -> bool:
+	if not kit is Dictionary:
+		return false
+	var colors: Array = [kit.get("leather")]
+	for side in ["home", "road"]:
+		if not kit.get(side) is Array or kit[side].size() != 8:
+			return false
+		colors += kit[side]
+	return colors.all(func(c) -> bool: return c is String and Color.html_is_valid(c))
+
+## The kit of a team by its name in view/hd: "SM27:TAP". {} when it has none.
+static func kit(name: String) -> Dictionary:
+	for pack: Pack in all().values():
+		if name.begins_with(pack.tag + ":"):
+			return pack.kits.get(name.get_slice(":", 1), {})
+	return {}
+
+static func kit_names() -> Array:
+	var out := []
+	for pack: Pack in all().values():
+		for code: String in pack.kits:
+			out.append(pack.tag + ":" + code)
+	return out
+
+## The databases of a set as the other machines of a match must have them, "" for NHL 94-95
+static func digest(number: int) -> String:
+	var pack := of(number)
+	return pack.digest if pack != null else ""

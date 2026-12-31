@@ -1,0 +1,82 @@
+# Godot editor cache and generated import artifacts.
+# Regenerated locally by `godot --path . --headless --import`; never committed.
+.godot/
+*.import
+
+# macOS file-manager metadata.
+.DS_Store
+
+# Original EA Sports NHL Hockey '95 DOS game data.
+# This port reads the original game files at runtime (RINK.QFS, TEAMS.DB,
+# sprite banks, fonts, palettes, audio data, disassembly reference, ...).
+# Those files are copyrighted and are NOT redistributed with this repository.
+# Supply your own legally owned copy locally, either in
+# assets/original_gamefiles/ (kept untracked) or via the NHL_GAME_DIR
+# environment variable / user://settings.cfg (key files/game_dir).
+# Without them the project runs with coloured placeholders.
+# Nothing in this directory is tracked: NHL.CFG and GSUMMARY.DB are install/run
+# artifacts of an original copy (not on the ISO, not in the setup manifest) and
+# are deliberately excluded too.
+assets/original_gamefiles/*
+
+# Personal, machine-specific local development scripts (not distributed).
+/tools/local/
+
+# Tier 2 golden-regression data (tests/golden): emulator-derived outputs captured
+# from an original copy of HOCKEY.EXE. These are generated locally by the owner of
+# the game (see tests/GOLDEN_TESTING.md) and are NOT distributed: they are derived
+# from EA's executable and must never be committed. The runner treats this whole
+# directory as an optional, locally supplied input and skips Tier 2 when it is
+# absent. Nothing here is EA- or GPL-derived source; it is test data only.
+/tests/golden/
+
+# Temporary development files.
+/tmp/
+
+# Settings of one developer's own tools.
+/opencode.json
+
+/.git.pre-gallery-activation-20261130/
+
+# Python bytecode cache produced by tools/extract/ when it is run.
+__pycache__/
+
+# EA-derived data generated locally from a user's own HOCKEY.EXE by
+# tools/extract/extract.py (setup.sh / setup.ps1). These are derived from EA's
+# executable, so like the original game files they are NOT redistributed: every
+# user generates their own copy. Remove them from the index only; the local
+# files are kept and reused.
+/data/exe_data.bin
+/data/tables.json
+
+# The nine original NHL 95 Image Gallery images, extracted locally from the
+# user's own game files by tools/export_bkgd.gd --gallery (setup.sh /
+# setup.ps1). Like the other EA-derived material they are NOT redistributed:
+# each user extracts their own copy. Named individually (never a broad *.png
+# rule) so the five project-owned, Gemini-generated gem*.png menu backgrounds
+# next to them stay tracked.
+/assets/exports/ctbkgd_bkgd.png
+/assets/exports/easndesk_desk.png
+/assets/exports/eadesk0_desk.png
+/assets/exports/eadesk1_desk.png
+/assets/exports/eadesk2_desk.png
+/assets/exports/arena_rink.png
+/assets/exports/embnhl_bkgd.png
+/assets/exports/embscup_bkgd.png
+/assets/exports/lockroom_room.png
+
+# Exported builds (tools/build-macos.sh); they contain EA-derived data.
+/build/
+# Export templates, but for our own web engine (tools/build-engine.sh).
+/export_templates/*
+!/export_templates/custom/
+/export_templates/custom/*
+!/export_templates/custom/web_nothreads_release.zip
+!/export_templates/custom/GODOT-*.txt
+
+# The large HD pack that hd/pack was made from (docs/HD.md). It holds enlarged pictures of the original game.
+/hd_pack/
+
+# What belongs to one owner of the game and not to this repository: roster packs, team logos, faces made
+# from photos (tools/faces.sh). A git repository of its own (docs/PACKS.md).
+/private/

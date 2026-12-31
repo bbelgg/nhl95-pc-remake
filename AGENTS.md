@@ -1,0 +1,20 @@
+- Start with `docs/ARCHITECTURE.md` (layers, folders, where things live). Every environment variable is in `docs/ENVIRONMENT.md`; add a row when you add one (a test checks).
+- `docs/archive/KNOWLEDGE_BASE-2026-11.md` is an older investigation snapshot of the controls, goalie and dump-puck code; its line numbers are out of date.
+- Prefer `DISPLAY=:99 godot --path .` for graphical testing (the intro is skipped by default; `NHL_SHOW_INTRO=1` plays it).
+- Automated tests: `tools/test.sh` (all), `tools/test.sh <SuiteName>` or `tools/test.sh <test_method>` for a targeted run. The log is in `tmp/test.log`. The exit status is non-zero on a failure or on an unexpected script error; the run is stopped after 15 minutes (`TEST_TIMEOUT`) or 200 MB of output.
+- The tests play with invented roster packs (`tests/StandIns.gd`). `private/test.sh` runs them with the real ones, which are not in this repository (`docs/PACKS.md`). Never add real rosters, logos or photos here.
+- Known failures are listed in `tests/KNOWN_FAILURES.md` and in `KNOWN_FAILURES` of `tests/run_tests.gd`; they print `KNOWN` and do not fail the run. Fix or remove an entry when you touch that behaviour; don't add one without documenting why.
+- The runner has two tiers (routine Tier 1 + optional emulator-derived golden-regression Tier 2 that skips when its data is absent). See `tests/GOLDEN_TESTING.md` before touching the `*_golden` suites or `tests/golden/`.
+- Keep the layering: `sim/`, `rosters/`, `loaders/`, `audio/` and `data/` never refer to `frontend/`, `view/` or `ui/` (`SimCoreTests.layer_boundary_tests`).
+- macOS app: `tools/build-macos.sh` (output in `build/`, never commit or distribute it: it contains the original game files).
+- Never run builds with unbounded parallelism (`make -j`/`cmake --build -j` without a number): it has exhausted memory on the development Mac. `tools/build-opl2-macos.sh` uses `JOBS` (default 4).
+- Preserve original game files.
+- Use `tmp/` for temporary files instead of `/tmp/`.
+- Test efficiently: run relevant targeted tests first (if supported), then the full test suite at most once per implementation.
+- Repeat full-suite runs only when investigating a relevant failure or verifying a corrective change; don't rerun for unexplained intermittent failures without a specific reason.
+- In your final report, list exact test commands and distinguish passed, failed, skipped, and unrun tests. Never silently classify failures as pre-existing.
+- Keep `CHANGELOG.md` up to date: a change that players notice (a main feature or a bug fix) gets its entry in the same piece of work and the same commit, without being asked. Skip refactoring, tests, tools, documentation and small touch-ups.
+  - Part 1, "Changes to the original game": anything that makes the game work differently from the 1994 original, such as match rules, player behaviour or a fixed bug of the original. Say what the original does and what happens now. If a match rule changed, correct the sentence there that says how many have.
+  - Part 2, "Added features": everything else. Bugs that only the remake had go under "Bugs fixed in the remake".
+  - Write one or two plain sentences for players, with the date and no code names. When later work changes a listed feature, update its entry instead of adding another. Leave "Starting point" as it is.
+  - In the final report, say which entry was added, or that the change needed none.

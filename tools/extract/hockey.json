@@ -1,0 +1,460 @@
+{
+ "routines": [
+  {
+   "addr": 96694,
+   "name": "hub_sports_desk"
+  },
+  {
+   "addr": 96720,
+   "name": "hub_overall_standings"
+  },
+  {
+   "addr": 96768,
+   "name": "stats_source_9394_season"
+  },
+  {
+   "addr": 97011,
+   "name": "stats_source_9394_playoffs"
+  },
+  {
+   "addr": 97255,
+   "name": "stats_source_league_season"
+  },
+  {
+   "addr": 97504,
+   "name": "stats_source_league_season_playoffs"
+  },
+  {
+   "addr": 97646,
+   "name": "stats_source_league_playoffs"
+  },
+  {
+   "addr": 97788,
+   "name": "team_stats_standings"
+  },
+  {
+   "addr": 98015,
+   "name": "team_stats_scoring"
+  },
+  {
+   "addr": 98236,
+   "name": "team_stats_defense"
+  },
+  {
+   "addr": 98463,
+   "name": "team_stats_penalty_killing"
+  },
+  {
+   "addr": 98690,
+   "name": "team_stats_power_play"
+  },
+  {
+   "addr": 98917,
+   "name": "team_stats_penalties"
+  },
+  {
+   "addr": 99144,
+   "name": "leaders_points"
+  },
+  {
+   "addr": 99365,
+   "name": "leaders_goals"
+  },
+  {
+   "addr": 99592,
+   "name": "leaders_assists"
+  },
+  {
+   "addr": 99819,
+   "name": "leaders_pp_goals"
+  },
+  {
+   "addr": 100046,
+   "name": "leaders_sh_goals"
+  },
+  {
+   "addr": 100273,
+   "name": "leaders_plus_minus"
+  },
+  {
+   "addr": 100500,
+   "name": "leaders_penalty_minutes"
+  },
+  {
+   "addr": 100727,
+   "name": "leaders_shooting_pct"
+  },
+  {
+   "addr": 100954,
+   "name": "leaders_gaa"
+  },
+  {
+   "addr": 101181,
+   "name": "leaders_wins"
+  },
+  {
+   "addr": 101408,
+   "name": "leaders_save_pct"
+  },
+  {
+   "addr": 101635,
+   "name": "menu_show_team_roster"
+  },
+  {
+   "addr": 101645,
+   "name": "menu_show_player_stats"
+  },
+  {
+   "addr": 101759,
+   "name": "menu_output_current_data"
+  },
+  {
+   "addr": 107937,
+   "name": "menu_back_to_game"
+  },
+  {
+   "addr": 107953,
+   "name": "pause_sports_desk"
+  },
+  {
+   "addr": 107988,
+   "name": "pause_sports_desk_confirm"
+  },
+  {
+   "addr": 108199,
+   "name": "exit_game_dialog"
+  },
+  {
+   "addr": 108567,
+   "name": "menu_go_to_replay"
+  },
+  {
+   "addr": 108714,
+   "name": "menu_edit_lines_home"
+  },
+  {
+   "addr": 108834,
+   "name": "menu_edit_lines_away"
+  },
+  {
+   "addr": 108909,
+   "name": "menu_game_statistics"
+  },
+  {
+   "addr": 108972,
+   "name": "menu_penalty_summary"
+  },
+  {
+   "addr": 109165,
+   "name": "menu_scoring_summary"
+  },
+  {
+   "addr": 109252,
+   "name": "menu_team_scratches"
+  },
+  {
+   "addr": 109323,
+   "name": "menu_home_goalie1"
+  },
+  {
+   "addr": 109369,
+   "name": "menu_home_goalie2"
+  },
+  {
+   "addr": 109410,
+   "name": "menu_home_no_goalie"
+  },
+  {
+   "addr": 109461,
+   "name": "menu_away_goalie1"
+  },
+  {
+   "addr": 109512,
+   "name": "menu_away_goalie2"
+  },
+  {
+   "addr": 109553,
+   "name": "menu_away_no_goalie"
+  },
+  {
+   "addr": 132378,
+   "name": "exh_hub_stats"
+  },
+  {
+   "addr": 134839,
+   "name": "hub_stats"
+  },
+  {
+   "addr": 137214,
+   "name": "cal_hub_stats"
+  },
+  {
+   "addr": 178500,
+   "name": "league_select_screen"
+  },
+  {
+   "addr": 206603,
+   "name": "menu_exit"
+  },
+  {
+   "addr": 208297,
+   "name": "exhibition_mode"
+  },
+  {
+   "addr": 208884,
+   "name": "new_league_mode"
+  },
+  {
+   "addr": 209450,
+   "name": "league_add_team"
+  },
+  {
+   "addr": 209600,
+   "name": "league_remove_team"
+  },
+  {
+   "addr": 209654,
+   "name": "league_change_play_settings"
+  },
+  {
+   "addr": 209821,
+   "name": "league_rebuild_databases"
+  },
+  {
+   "addr": 209879,
+   "name": "league_merge_update_teams"
+  },
+  {
+   "addr": 210025,
+   "name": "league_merge_files"
+  },
+  {
+   "addr": 210171,
+   "name": "league_update_team_databases"
+  },
+  {
+   "addr": 210211,
+   "name": "league_trade_players"
+  },
+  {
+   "addr": 210543,
+   "name": "league_hilights"
+  },
+  {
+   "addr": 210622,
+   "name": "league_import_databases"
+  },
+  {
+   "addr": 214673,
+   "name": "calendar_next_month"
+  },
+  {
+   "addr": 214782,
+   "name": "calendar_prev_month"
+  },
+  {
+   "addr": 214891,
+   "name": "calendar_return"
+  },
+  {
+   "addr": 232229,
+   "name": "dialog_done"
+  },
+  {
+   "addr": 232250,
+   "name": "dialog_cancel"
+  },
+  {
+   "addr": 257450,
+   "name": "line_editor_done"
+  },
+  {
+   "addr": 257831,
+   "name": "line_editor_cancel"
+  },
+  {
+   "addr": 442005,
+   "name": "menu_central_registry"
+  },
+  {
+   "addr": 443129,
+   "name": "menu_save_to_game"
+  },
+  {
+   "addr": 443323,
+   "name": "new_database_dialog"
+  },
+  {
+   "addr": 447931,
+   "name": "dbedit_return"
+  },
+  {
+   "addr": 447952,
+   "name": "dbedit_select_team"
+  },
+  {
+   "addr": 448219,
+   "name": "dbedit_free_agents"
+  },
+  {
+   "addr": 450310,
+   "name": "dbedit_edit_team_lines"
+  },
+  {
+   "addr": 460514,
+   "name": "create_player_menu"
+  },
+  {
+   "addr": 465249,
+   "name": "roster_edit_screen"
+  },
+  {
+   "addr": 472835,
+   "name": "menu_load_database"
+  },
+  {
+   "addr": 480342,
+   "name": "roster_dress_done"
+  },
+  {
+   "addr": 480622,
+   "name": "roster_screen"
+  },
+  {
+   "addr": 481136,
+   "name": "lines_scratch_player"
+  },
+  {
+   "addr": 481384,
+   "name": "lines_dress_player"
+  },
+  {
+   "addr": 482218,
+   "name": "roster_regular_season_stats"
+  },
+  {
+   "addr": 482270,
+   "name": "roster_playoff_stats"
+  },
+  {
+   "addr": 496008,
+   "name": "lines_use_these"
+  },
+  {
+   "addr": 496266,
+   "name": "lines_cancel"
+  },
+  {
+   "addr": 496284,
+   "name": "lines_use_original"
+  },
+  {
+   "addr": 496548,
+   "name": "lines_use_default"
+  },
+  {
+   "addr": 496767,
+   "name": "lines_teams_a"
+  },
+  {
+   "addr": 497588,
+   "name": "lines_teams_b"
+  },
+  {
+   "addr": 498377,
+   "name": "roster_stats_table"
+  },
+  {
+   "addr": 499153,
+   "name": "menu_return_one"
+  },
+  {
+   "addr": 499169,
+   "name": "lines_scratch_player_b"
+  },
+  {
+   "addr": 499521,
+   "name": "lines_dress_player_b"
+  },
+  {
+   "addr": 500220,
+   "name": "menu_playoff_settings"
+  },
+  {
+   "addr": 500533,
+   "name": "menu_league_settings"
+  },
+  {
+   "addr": 500639,
+   "name": "menu_show_league_settings"
+  },
+  {
+   "addr": 500740,
+   "name": "settings_screen_a"
+  },
+  {
+   "addr": 504743,
+   "name": "game_settings_screen"
+  },
+  {
+   "addr": 507579,
+   "name": "menu_exhibition_settings"
+  },
+  {
+   "addr": 510355,
+   "name": "menu_p1_controls_a"
+  },
+  {
+   "addr": 510369,
+   "name": "menu_p2_controls_a"
+  },
+  {
+   "addr": 510547,
+   "name": "menu_p1_controls_b"
+  },
+  {
+   "addr": 510561,
+   "name": "menu_p2_controls_b"
+  },
+  {
+   "addr": 510711,
+   "name": "menu_p1_controls_c"
+  },
+  {
+   "addr": 510879,
+   "name": "menu_p2_controls_c"
+  },
+  {
+   "addr": 512311,
+   "name": "menu_p1_controls_d"
+  },
+  {
+   "addr": 512325,
+   "name": "menu_p2_controls_d"
+  },
+  {
+   "addr": 526384,
+   "name": "locker_room_hub"
+  },
+  {
+   "addr": 533881,
+   "name": "menu_sound_settings"
+  },
+  {
+   "addr": 547108,
+   "name": "broadcast_booth_screen"
+  },
+  {
+   "addr": 550439,
+   "name": "menu_play_next_game"
+  },
+  {
+   "addr": 550455,
+   "name": "menu_return_to_central"
+  },
+  {
+   "addr": 550550,
+   "name": "stanley_cup_tree_screen"
+  }
+ ]
+}

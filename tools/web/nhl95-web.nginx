@@ -1,0 +1,146 @@
+# @SITE@: NHL Hockey 95 in the browser, for invited players only.
+#
+# The build (tools/build-web.sh) packs the original game files, so every file of
+# the site is behind the invite check: an invite link (/join?invite=<token>) sets
+# the nhl95 cookie, and a request without a valid cookie gets the invite-only
+# page. Valid tokens are /etc/nginx/nhl95-invites.map, one line per player:
+#     "<token>" "<name>";
+# managed by tools/web/invite.sh (add, list, revoke; nginx is reloaded after).
+# Installed as /etc/nginx/sites-available/nhl95-web by tools/web/install-site.sh, which puts
+# the address of the site (private/site.env) into the template.
+
+map $cookie_nhl95 $nhl95_member {
+    default "";
+    include /etc/nginx/nhl95-invites.map;
+}
+map $arg_invite $nhl95_invite {
+    default "";
+    include /etc/nginx/nhl95-invites.map;
+}
+# The invite's name in a cookie the game can read: a player's first name online. Empty for
+# visitors, and nginx leaves out an empty header.
+map $nhl95_member $nhl95_name_cookie {
+    default "nhl95_name=$nhl95_member; Path=/; Max-Age=31536000; Secure; SameSite=Lax";
+    "" "";
+    # the one link for everybody names nobody, and takes away the name an earlier link left
+    "shared" "nhl95_name=; Path=/; Max-Age=0; Secure; SameSite=Lax";
+}
+# The cookie that lets a player in, for another year from each visit of the page: an invite ends only
+# when it is revoked. Empty for the other files, and for a cookie that is not (or no longer) valid.
+map "$uri $nhl95_member" $nhl95_access_cookie {
+    default "";
+    "~^/index\.html ." "nhl95=$cookie_nhl95; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax";
+}
+# A room's id to carry through /join, so that one link invites a new player into a room.
+map $arg_room $nhl95_room_query {
+    default "";
+    "~^[0-9A-Za-z-]{1,64}$" "?room=$arg_room";
+}
+map $http_upgrade $nhl95_connection_upgrade { default upgrade; '' close; }
+limit_conn_zone $binary_remote_addr zone=nhl95_ws:1m;
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name @SITE@;
+    access_log off;
+    location /.well-known/acme-challenge/ { root /var/lib/nhl95-web-acme; }
+    location / { return 301 https://@SITE@$request_uri; }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name @SITE@;
+    ssl_certificate /etc/letsencrypt/live/@SITE@/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/@SITE@/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server_tokens off;
+    # Invite tokens travel in /join's query and in the cookie: nothing is logged on this host.
+    access_log off;
+
+    root /opt/nhl95-web/current;
+    index index.html;
+    autoindex off;
+    default_type text/html;
+
+    # The files revalidate (ETag): a repeat visit downloads nothing that did not change.
+    # private: no shared cache or CDN may keep the game files.
+    add_header Cache-Control "private, no-cache" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Set-Cookie $nhl95_name_cookie always;
+    add_header Set-Cookie $nhl95_access_cookie always;
+    # The engine needs 'wasm-unsafe-eval'. The page (tools/web/shell.html) has no inline script since
+    # 2026-12-31: 'unsafe-inline' of script-src is for the earlier releases kept for a rollback,
+    # and can go when none of them is left (tests/web/page.mjs runs the page without it).
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' wss://@SITE@; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
+    add_header X-Frame-Options "DENY" always;
+
+    # .br and .gz copies ship with each release (tools/web/deploy.sh): a small server never
+    # compresses the large .wasm and .pck per request. brotli_static needs the
+    # libnginx-mod-http-brotli-static package.
+    brotli_static on;
+    gzip_static on;
+    gzip on;
+    gzip_comp_level 6;
+    gzip_types application/wasm application/javascript text/javascript application/json text/css application/octet-stream;
+    types {
+        text/html html;
+        text/javascript js;
+        application/wasm wasm;
+        application/octet-stream pck viv;
+        application/json json;
+        image/png png;
+        image/x-icon ico;
+    }
+
+    # The invite link: a known token sets the cookie for a year, then the game (which renews it). The refusal
+    # has an add_header of its own, so it does not inherit the Set-Cookie below: an old
+    # link must not replace a good cookie.
+    location = /join {
+        if ($nhl95_invite = "") {
+            add_header Cache-Control "no-store" always;
+            return 403 '<!doctype html><meta charset="utf-8"><title>NHL Hockey 95</title><p>This invite link is not valid. Ask for a new one.</p>';
+        }
+        add_header Set-Cookie "nhl95=$arg_invite; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Lax" always;
+        add_header Cache-Control "no-store" always;
+        return 302 /$nhl95_room_query;
+    }
+
+    # Online play (docs/ONLINE.md): the lobby and the match relay of NHL 95's own lobby
+    # (tools/web/install-lobby.sh), for invited players only: this is the one way to it.
+    location ~ ^/(ws|relay)$ {
+        if ($nhl95_member = "") { return 403; }
+        limit_conn nhl95_ws 8;
+        limit_conn_status 429;
+        proxy_pass http://127.0.0.1:8768;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $nhl95_connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        tcp_nodelay on;
+    }
+
+    # The HD graphics (tools/web/pack-hd.py): parts named by their checksum, already
+    # compressed. hd.js keeps them in the browser's cache storage.
+    location /hd/ {
+        limit_except GET HEAD { deny all; }
+        if ($nhl95_member = "") { return 403; }
+        gzip off;
+        default_type application/octet-stream;
+        try_files $uri =404;
+    }
+
+    location / {
+        limit_except GET HEAD { deny all; }
+        if ($nhl95_member = "") { return 403 '<!doctype html><meta charset="utf-8"><title>NHL Hockey 95</title><p>NHL Hockey 95 is invite only. Open the invite link you were sent.</p>'; }
+        try_files $uri $uri/ =404;
+    }
+}

@@ -1,0 +1,11 @@
+{
+ "base": "750fbb16c218433bad23ac65c8562ffc8b26cb60277efa4f2f74df966651285a",
+ "files": [
+  "book.json",
+  "kept.bin",
+  "official.json",
+  "official.webp",
+  "poses.bin"
+ ],
+ "version": 2
+}

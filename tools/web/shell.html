@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<!-- The page of the browser build, made from Godot 4.6's own (export_presets.cfg,
+     html/custom_html_shell). Its script is shell.js: nothing here runs inline, so the site's
+     rules need not allow it. The words with a dollar sign are filled in by the export. -->
+<html lang="en" data-online="no">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #notice {
+	position: fixed;
+	inset: 0;
+	font-family: system-ui, 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+}
+
+#status {
+	background-color: $GODOT_SPLASH_COLOR;
+}
+
+#status-splash {
+	position: absolute;
+	inset: 0;
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-line {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 8%;
+	text-align: center;
+}
+
+#status-line progress {
+	display: block;
+	width: 50%;
+	margin: 0 auto 0.6rem;
+}
+
+#notice {
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	box-sizing: border-box;
+	padding: 1.5rem;
+	overflow: auto;
+	text-align: center;
+	line-height: 1.4;
+	background-color: #10151d;
+}
+
+#status[hidden], #notice[hidden], #notice-detail:empty {
+	display: none;
+}
+
+#notice h1 {
+	margin: 0 0 0.6rem;
+	font-size: 1.6rem;
+}
+
+#notice p {
+	margin: 0 0 1.4rem;
+	max-width: 34rem;
+	font-size: 1.05rem;
+}
+
+#notice #notice-detail {
+	margin: 1.4rem 0 0;
+	font-size: 0.85rem;
+	color: #a9b4c2;
+	overflow-wrap: anywhere;
+}
+
+#notice button {
+	margin: 0.3rem;
+	padding: 0.7rem 1.4rem;
+	font: inherit;
+	font-weight: 600;
+	color: #10151d;
+	background-color: #f2c230;
+	border: 0;
+	border-radius: 0.4rem;
+	cursor: pointer;
+}
+
+#notice button:focus-visible {
+	outline: 3px solid white;
+	outline-offset: 2px;
+}
+		</style>
+$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			The game needs JavaScript, which is switched off in this browser.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<div id="status-line">
+				<progress id="status-progress"></progress>
+				<span id="status-text">Loading the game</span>
+			</div>
+		</div>
+
+		<div id="notice" role="alertdialog" aria-labelledby="notice-title" aria-describedby="notice-text" hidden>
+			<h1 id="notice-title"></h1>
+			<p id="notice-text"></p>
+			<div id="notice-buttons"></div>
+			<p id="notice-detail"></p>
+		</div>
+
+		<script type="application/json" id="game">{ "script": "$GODOT_URL", "threads": $GODOT_THREADS_ENABLED, "config": $GODOT_CONFIG }</script>
+		<script src="shell.js"></script>
+	</body>
+</html>
