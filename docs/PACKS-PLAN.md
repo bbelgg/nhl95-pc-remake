@@ -8,6 +8,8 @@ left the game and are packs, in a simple format of today's database files with a
 [PACKS.md](PACKS.md). The game itself keeps NHL 94-95, which it reads from the player's own game files. The rest
 of this page is the plan for packs that players make, and nothing of it is built. The limits come from reading the code.
 
+Packs of real seasons that the game makes by itself, such as NHL 86-87: [SEASON-PACKS-PLAN.md](SEASON-PACKS-PLAN.md).
+
 ## The pack
 
 One zip with only data and pictures. Never scripts, scenes, resources or `.pck` files, which can
