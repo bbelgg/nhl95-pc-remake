@@ -119,6 +119,90 @@ func direct_link_tests() -> void:
 		return
 	print("direct link: messages, their limits and pings")
 
+## the codes of "Play a friend with a code" (LinkCode), and which paste CodeLink refuses with which words. (The
+## connection needs two browsers: tests/web/code.mjs)
+func link_code_tests() -> void:
+	const PRINT := "47:55:1E:DF:1D:4E:C1:5F:9E:30:A8:5E:E5:C6:5D:AD:46:F0:E1:44:62:7C:DD:26:EA:F4:D1:CF:02:B4:46:90"
+	var chrome := "v=0\r\no=- 7471635162697991379 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=ice-ufrag:QwMR\r\na=ice-pwd:/Cm0PbjhwtqivGhWSbwxeELT\r\na=ice-options:trickle\r\na=fingerprint:sha-256 %s\r\na=setup:actpass\r\na=mid:0\r\na=sctp-port:5000\r\na=max-message-size:262144\r\n" % PRINT
+	var hidden := "candidate:123292375 1 udp 2113937151 b4dd1f49-167d-4ec2-90c7-7d87200a484d.local 49847 typ host generation 0 network-cost 999"
+	var seen := "candidate:842163049 1 udp 1677729535 203.0.113.7 61234 typ srflx raddr 0.0.0.0 rport 0 generation 0"
+	var seen6 := "candidate:9 1 UDP 1677729535 2001:db8:0:12::a0f 443 typ srflx raddr :: rport 9"
+	var useless := ["candidate:2 1 tcp 1518280447 192.168.1.20 9 typ host tcptype active", "candidate:3 1 udp 1 127.0.0.1 5 typ host",
+		"candidate:4 1 udp 1 fe80::1 5 typ host", "candidate:5 1 udp 1 198.51.100.9 70000 typ host", "candidate:6 2 udp 1 198.51.100.9 7 typ host",
+		"candidate:7 1 udp 1 198.51.100.9 7 typ relay", "candidate:8 1 udp 1 1.2.3 7 typ host", "candidate", "", "candidate:9 1 udp 1 x.local 7 typ host"]
+	var code := LinkCode.write(LinkCode.INVITE, 4123456789, 8, chrome, useless + [hidden, seen, hidden])
+	var o := LinkCode.read(code, 8)
+	if o.get("kind") != LinkCode.INVITE or o.id != 4123456789 or code.length() > 150:
+		fail("link code: %d characters, %s" % [code.length(), str(o)])
+		return
+	var sdp: String = o.sdp
+	for part in ["a=ice-ufrag:QwMR\r\n", "a=ice-pwd:/Cm0PbjhwtqivGhWSbwxeELT\r\n", "a=fingerprint:sha-256 %s\r\n" % PRINT, "a=setup:actpass\r\n",
+			" 203.0.113.7 61234 typ srflx raddr 0.0.0.0 rport 0\r\n", " b4dd1f49-167d-4ec2-90c7-7d87200a484d.local 49847 typ host\r\n"]:
+		if not part in sdp:
+			fail("link code: %s is not in the description:\n%s" % [part.c_escape(), sdp])
+			return
+	if sdp.count("a=candidate:") != 2:
+		fail("link code: addresses of no use went along:\n%s" % sdp)
+		return
+	# Firefox: longer words, the fingerprint first, "active" in a reply
+	var firefox := "v=0\r\na=fingerprint:sha-256 %s\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=setup:active\r\na=mid:0\r\na=ice-pwd:0123456789abcdef0123456789abcdef\r\na=ice-ufrag:01234567\r\na=sctp-port:5000\r\n" % PRINT
+	var reply := LinkCode.write(LinkCode.REPLY, 7, 8, firefox, [seen6])
+	o = LinkCode.read(reply, 8)
+	if o.get("kind") != LinkCode.REPLY or not "a=setup:active" in o.sdp or not " 2001:db8:0:12:0:0:0:a0f 443 typ srflx" in o.sdp:
+		fail("link code: Firefox's reply: %s" % str(o))
+		return
+	# as it comes out of a chat or a mail
+	for text in ["Hi! " + code, code + " see you", "Play me:\n" + code.insert(60, "\r\n> ".left(2)).insert(110, "\n") + "\n\nBen", "\u201c" + code + "\u201d", code + "\u200b"]:
+		if LinkCode.read(text, 8).get("sdp") != sdp:
+			fail("link code: not found in %s: %s" % [text.c_escape(), str(LinkCode.read(text, 8))])
+			return
+	for text in ["", "hello", "NHL95", code.substr(3)]:
+		if LinkCode.read(text, 8).get("problem") != "none":
+			fail("link code: a code in %s?" % text)
+			return
+	for n in range(LinkCode.PREFIX.length(), code.length()):
+		var other := "B" if code[n] == "A" else "A"
+		for text in [code.left(n), code.left(n) + other + code.substr(n + 1)]:
+			if not LinkCode.read(text, 8).get("problem") in (["cut", "version"] if n < 9 else ["cut"]):
+				fail("link code: a damaged code was taken: %s" % text)
+				return
+	if LinkCode.read(code, 9) != {"problem": "version", "version": 8}:
+		fail("link code: another version: %s" % str(LinkCode.read(code, 9)))
+		return
+	# made by hand to put lines of its own into the description: a right checksum, and still refused
+	var b := PackedByteArray([LinkCode.FORMAT << 4, 8, 1, 0, 0, 0, 12])
+	b.append_array("ab\r\na=evil:1".to_ascii_buffer())
+	b.append(24)
+	b.append_array("x".repeat(24).to_ascii_buffer())
+	b.resize(b.size() + 32)
+	b.append_array([1, LinkCode.V4, 10, 0, 0, 1, 1, 1])
+	b.resize(b.size() + 4)
+	b.encode_u32(b.size() - 4, Wire.fnv1a(b, b.size() - 4))
+	if LinkCode.read(LinkCode.PREFIX + Marshalls.raw_to_base64(b).replace("/", "="), 8).get("problem") != "cut":
+		fail("link code: a line of somebody else's got into the description")
+		return
+	for bad in [chrome.replace("sha-256", "sha-1"), chrome.replace("a=mid:0", "a=mid:1"), chrome.replace("QwMR", "Q-MR"), chrome.replace("ice-pwd", "x")]:
+		if LinkCode.write(LinkCode.INVITE, 1, 8, bad, [seen]) != "":
+			fail("link code: written from an unusual description")
+			return
+	if LinkCode.write(LinkCode.INVITE, 1, 8, chrome, useless) != "":
+		fail("link code: written without an address")
+		return
+	var version := int(LobbyClient.GAME_VERSION)
+	var link := CodeLink.new()
+	link.state = "offered"
+	link._id = 5
+	var said := []
+	for text in ["hi", code.left(80), LinkCode.write(0, 5, version, chrome, [seen]), LinkCode.write(0, 6, version, chrome, [seen]),
+			LinkCode.write(1, 6, version, firefox, [seen]), LinkCode.write(1, 5, version + 1, firefox, [seen]), LinkCode.write(1, 5, version - 1, firefox, [seen])]:
+		said.append(link.take(text, 0.0))
+	link.state = "idle"
+	said.append(link.take(LinkCode.write(1, 5, version, firefox, [seen]), 0.0))
+	if said != ["none", "cut", "own", "invite", "other", "newer", "older", "reply"] or not said.all(func(w): return CodeLink.WRONG.has(w)):
+		fail("code link: wrong pastes are told as %s" % str(said))
+		return
+	print("link code: %d characters; damage, other versions and foreign lines refused" % code.length())
+
 ## the authority and two players over a simulated network (latency, jitter, loss): every
 ## machine must play the same match, and few rows may need a substitute
 class Link:

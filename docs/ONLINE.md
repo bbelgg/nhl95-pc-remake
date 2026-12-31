@@ -238,6 +238,8 @@ Online is in the menu only when there is a server for it (`App.has_online`):
   makes a site without online play, which needs no lobby and no match server, and `1` offers it without that file.
 - The desktop game offers it when `NHL_LOBBY_URL` names a lobby, such as `ws://127.0.0.1:8765/ws`.
 - A page without it offers it all the same when its address names a lobby (`?lobby=ws://...`), for a test.
+- A browser version without Online has **Play a friend** in its place: two players connect with codes that they send each other in a
+  chat, with no server of ours ([CODE-PLAY-PLAN.md](CODE-PLAY-PLAN.md)).
 
 ## Server side
 

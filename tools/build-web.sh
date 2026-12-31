@@ -13,6 +13,9 @@ state="$("$root/tools/web/version.sh" state)"
 # Online in the menu: for a site of your own (private/site.env), unless NHL95_WEB_ONLINE says otherwise
 source "$root/tools/web/site.sh"
 online="${NHL95_WEB_ONLINE:-$([ -z "${NHL95_SITE:-}" ] && echo 0 || echo 1)}"
+# The STUN server of "Play a friend", which a version without Online has: another one, or none (docs/CODE-PLAY-PLAN.md)
+stun="${NHL95_WEB_STUN:-}"
+[[ "$stun" =~ ^[A-Za-z0-9.:-]*$ ]] || { echo "NHL95_WEB_STUN is no HOST:PORT: $stun" >&2; exit 2; }
 out="$root/build/web"
 rm -rf "$out"
 mkdir -p "$out"
@@ -34,11 +37,15 @@ for n in XBRUCE2.VIV; do
 	cp "$src" "$out/gamefiles/$(echo "$n" | tr '[:upper:]' '[:lower:]')"
 done
 # the page's own scripts (its HTML is tools/web/shell.html, filled in by the export)
-cp "$root/tools/web/shell.js" "$root/tools/web/hd.js" "$root/tools/web/screen.js" "$out/"
+cp "$root/tools/web/shell.js" "$root/tools/web/hd.js" "$root/tools/web/screen.js" "$root/tools/web/code.js" "$out/"
 grep -q 'src="shell.js"' "$out/index.html" || { echo "The page is not tools/web/shell.html (html/custom_html_shell in export_presets.cfg)" >&2; exit 1; }
 if [ "$online" = 1 ]; then
 	sed 's/data-online="no"/data-online="yes"/' "$out/index.html" > "$out/index.new" && mv "$out/index.new" "$out/index.html"
 	grep -q 'data-online="yes"' "$out/index.html" || { echo "The page has no place for data-online (tools/web/shell.html)" >&2; exit 1; }
+fi
+grep -q 'data-stun="' "$out/index.html" || { echo "The page has no place for data-stun (tools/web/shell.html)" >&2; exit 1; }
+if [ -n "$stun" ]; then
+	sed "s/data-stun=\"[^\"]*\"/data-stun=\"${stun#none}\"/" "$out/index.html" > "$out/index.new" && mv "$out/index.new" "$out/index.html"
 fi
 # the HD graphics: an optional download, already compressed (docs/WEB.md)
 python3 "$root/tools/web/pack-hd.py"

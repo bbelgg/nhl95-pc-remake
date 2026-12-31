@@ -386,6 +386,7 @@ case ("measure", 2...):
         let mean = all.map { $0[k] }.reduce(0, +) / Double(all.count)
         print(String(format: "(%.3f, %.3f)", mean, sqrt(all.map { pow($0[k] - mean, 2) }.reduce(0, +) / Double(all.count))))
     }
+case ("names", 1): rosterNames().forEach { print($0) }
 case ("list", 1): for face in load().values.sorted(by: { $0["name"]! < $1["name"]! }) { print(face["name"]!, face["skin"]!, face["hair"]!) }
 default: fail("Use: tools/faces.sh add \"First Last\" photo.png [--skin '#e8b793'] [--hair '#3a2414'] [--beard none|stubble|moustache|goatee|full] [--length short|neck|long], remove \"First Last\", or list")
 }

@@ -79,7 +79,7 @@ straight away instead of the menus (view/App.gd), unless `NHL_FRONTEND` is set.
 | `NHL_NO_GLIDE` | view/Glide.gd | `1`: the match moves in whole steps and whole pixels, without the smooth motion between steps. The web build takes `?noglide`. Off anyway for `NHL_SCREENSHOT` and headless runs. |
 | `NHL_NO_LIVE` | view/hd/live.gd | `1`: HD shows the older player pictures in place of the live 3D players, which is lighter for slow computers. The web build takes `?nolive`. |
 | `NHL_ONLINE_PICK` | view/App.gd | `set:team` (roster set index, team index in that set's database): the team this player picks in a room `NHL_ONLINE` creates or joins; or a whole pick as JSON (`OnlineMatch.pick_from`: also cursor, lock, player, lines); without it the creator's choice for the side stands. The web build takes `?pick=`. |
-| `NHL_ONLINE_SETTINGS` | view/App.gd | JSON object merged into the settings of a room `NHL_ONLINE` creates (the keys of `OnlineMatch.DEFAULTS` and `rebound_pcts`), e.g. `{"goalie_envelope":32,"goalie_envelope_depth":8,"goalie_rebounds":1}`. |
+| `NHL_ONLINE_SETTINGS` | view/App.gd | JSON object merged into the settings of a room `NHL_ONLINE` creates (the keys of `OnlineMatch.DEFAULTS` and `rebound_pcts`), e.g. `{"goalie_envelope":32,"goalie_envelope_depth":8,"goalie_rebounds":1}`. The web build takes `?settings=`. |
 | `NHL_ONLINE_BOT` | view/Main.gd | In an online match, a seed: the local player's input is scripted (net/DeterminismCheck.gd) instead of the keyboard, for tests. |
 | `NHL_ONLINE_ROLLBACK` | view/App.gd | `0`: an online player waits for the sealed rows (stage 1, its own input a round trip late) instead of predicting and rolling back (docs/ONLINE.md). The web build takes `?norollback`. |
 | `NHL_ONLINE_DUMP` | net/OnlineMatch.gd | `1` prints every variable of the match every 60 steps after the end and every minute (`dump <step> ...` lines): diff a player's and the server's logs to find a desync. |
@@ -111,6 +111,7 @@ straight away instead of the menus (view/App.gd), unless `NHL_FRONTEND` is set.
 | Variable | Meaning |
 |---|---|
 | `NHL95_WEB_ONLINE` | build-web.sh, deploy.sh: `1` offers Online in the menu, `0` does not. Default: `1` with a site of your own (`NHL95_SITE`), else `0`. |
+| `NHL95_WEB_STUN` | build-web.sh: the STUN server (host:port) that tells a browser its public address for "Play a friend", in a version without Online; `none` for no server. Default `stun.l.google.com:19302`. |
 | `NHL95_WEB_HD` | deploy.sh: `1` also publishes the HD graphics and the team logos, `0` takes them off the site. |
 | `NHL95_WEB_QUICK` | build-web.sh: `1` leaves out the compressed copies for the server. |
 | `NHL95_HD_FACES` | pack-hd.py: `0` leaves the players' faces from photos out of the HD download. |
@@ -121,7 +122,8 @@ straight away instead of the menus (view/App.gd), unless `NHL_FRONTEND` is set.
 | `CHROME` | The browser tests in tests/web: another Chrome than the installed one. |
 | `NGINX` | tests/web/gate.mjs: the nginx program that runs the rules for real; without it they are only read. |
 | `LOBBY` | tests/web/online.mjs and direct.mjs: the lobby server's program (docs/ONLINE.md). Default `recomp-net-server` on `PATH`. |
-| `WEB` | tests/web/online.mjs and direct.mjs: another build of the page than build/web. |
+| `WEB` | tests/web/online.mjs, direct.mjs and code.mjs: another build of the page than build/web. |
 | `HOST_PACK` | tests/web/online.mjs and direct.mjs: the pack the match server runs, instead of this source. |
 | `STUN` | tests/web/direct.mjs: the STUN server (host:port) of the `stun` scenario, instead of the site's. |
+| `LATE` | tests/web/code.mjs: after how many seconds the reply is pasted in its scenario `late`. Default 35. |
 | `MDNS` | tests/web/direct.mjs: `1` leaves local addresses hidden, as in a visitor's Chrome (scenario `plain`). |

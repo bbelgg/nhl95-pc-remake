@@ -2,7 +2,8 @@
 
 The game itself has NHL 94-95, which it reads from the player's own game files. Every other roster set is a
 pack: a folder with data and pictures, never scripts. This page is the format as it is now, `format` 1. What
-packs that players make will need is in [PACKS-PLAN.md](PACKS-PLAN.md).
+packs that players make will need is in [PACKS-PLAN.md](PACKS-PLAN.md). Prompts that find logos, team colors and
+faces with an AI assistant are in [GET-MORE.md](GET-MORE.md).
 
 ## Where the game finds them
 

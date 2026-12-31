@@ -77,6 +77,7 @@ Fill it in. Every script here and the browser tests read it, and a variable of t
 
 A site without online play needs `NHL95_WEB_ONLINE=0` in that file, and no lobby or match server
 ([ONLINE.md](ONLINE.md#with-or-without)): build with `tools/build-web.sh` and publish with `tools/web/deploy.sh`.
+Its menu has **Play a friend** instead, which needs no server of yours ([CODE-PLAY-PLAN.md](CODE-PLAY-PLAN.md)).
 
 `tools/web/nhl95-web.nginx` is the site's configuration, with `@SITE@` where the address goes. Every file is behind
 the invite check: an invite link `/join?invite=<token>` sets a year-long
@@ -114,6 +115,7 @@ node tests/web/hd.mjs        # the HD download, also when it gets stuck
 node tests/web/online.mjs    # two pages in one match (desktop: one of them the desktop game)
 node tests/web/online.mjs cut  # a connection cut for five seconds, and leaving with Esc
 node tests/web/direct.mjs    # direct links and matches
+node tests/web/code.mjs      # two browsers that connect by codes, without a lobby (CODE-PLAY-PLAN.md)
 ```
 
 `direct.mjs stun` asks the live server for addresses, so it runs only when it is named.

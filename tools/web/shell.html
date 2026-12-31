@@ -2,7 +2,7 @@
 <!-- The page of the browser build, made from Godot 4.6's own (export_presets.cfg,
      html/custom_html_shell). Its script is shell.js: nothing here runs inline, so the site's
      rules need not allow it. The words with a dollar sign are filled in by the export. -->
-<html lang="en" data-online="no">
+<html lang="en" data-online="no" data-stun="stun.l.google.com:19302">
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
@@ -29,7 +29,7 @@ body {
 	outline: none;
 }
 
-#status, #notice {
+#status, #notice, #code {
 	position: fixed;
 	inset: 0;
 	font-family: system-ui, 'Noto Sans', 'Droid Sans', Arial, sans-serif;
@@ -75,7 +75,7 @@ body {
 	margin: 0 auto 0.6rem;
 }
 
-#notice {
+#notice, #code {
 	z-index: 1;
 	display: flex;
 	flex-direction: column;
@@ -89,16 +89,16 @@ body {
 	background-color: #10151d;
 }
 
-#status[hidden], #notice[hidden], #notice-detail:empty {
+#status[hidden], #notice[hidden], #notice-detail:empty, #code[hidden], #code [hidden], #code-problem:empty {
 	display: none;
 }
 
-#notice h1 {
+#notice h1, #code h1 {
 	margin: 0 0 0.6rem;
 	font-size: 1.6rem;
 }
 
-#notice p {
+#notice p, #code p {
 	margin: 0 0 1.4rem;
 	max-width: 34rem;
 	font-size: 1.05rem;
@@ -111,7 +111,7 @@ body {
 	overflow-wrap: anywhere;
 }
 
-#notice button {
+#notice button, #code button {
 	margin: 0.3rem;
 	padding: 0.7rem 1.4rem;
 	font: inherit;
@@ -123,9 +123,46 @@ body {
 	cursor: pointer;
 }
 
-#notice button:focus-visible {
+#notice button:focus-visible, #code :focus-visible {
 	outline: 3px solid white;
 	outline-offset: 2px;
+}
+
+#code-give, #code-take {
+	width: 100%;
+	max-width: 34rem;
+	margin: 0 0 1.2rem;
+}
+
+#code label {
+	display: block;
+	margin: 0 0 0.4rem;
+	font-weight: 600;
+}
+
+#code textarea {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	height: 5.4rem;
+	margin: 0 0 0.4rem;
+	padding: 0.6rem;
+	font: 0.95rem/1.4 ui-monospace, Menlo, Consolas, monospace;
+	color: white;
+	background-color: #1d2633;
+	border: 1px solid #45536a;
+	border-radius: 0.4rem;
+	resize: none;
+	overflow-wrap: anywhere;
+}
+
+#code #code-problem {
+	color: #ffb199;
+}
+
+#code #code-back {
+	color: white;
+	background-color: #2b3749;
 }
 		</style>
 $GODOT_HEAD_INCLUDE
@@ -152,6 +189,23 @@ $GODOT_HEAD_INCLUDE
 			<p id="notice-text"></p>
 			<div id="notice-buttons"></div>
 			<p id="notice-detail"></p>
+		</div>
+
+		<div id="code" role="dialog" aria-labelledby="code-title" aria-describedby="code-text" hidden>
+			<h1 id="code-title"></h1>
+			<p id="code-text"></p>
+			<div id="code-give">
+				<label for="code-own">Send this code to your friend</label>
+				<textarea id="code-own" readonly></textarea>
+				<button type="button" id="code-copy">Copy the code</button>
+			</div>
+			<div id="code-take">
+				<label for="code-paste" id="code-ask"></label>
+				<textarea id="code-paste" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+				<button type="button" id="code-go">Go on</button>
+			</div>
+			<p id="code-problem" role="alert"></p>
+			<button type="button" id="code-back">Back</button>
 		</div>
 
 		<script type="application/json" id="game">{ "script": "$GODOT_URL", "threads": $GODOT_THREADS_ENABLED, "config": $GODOT_CONFIG }</script>

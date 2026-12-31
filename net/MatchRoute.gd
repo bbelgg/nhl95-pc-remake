@@ -68,6 +68,9 @@ func poll(now_ms: float) -> void:
 	if link.is_open():
 		_tries = 0
 	link.server_ms = lobby.rtt()
+	_run(now_ms)
+
+func _run(now_ms: float) -> void:
 	link.poll(now_ms)
 	if not link.inbox.is_empty() and not link.farewell.is_empty():
 		link.send(link.farewell)       # (the other one has not heard yet that this player left)
@@ -107,6 +110,11 @@ func text() -> Array:
 	elif wanted() and direct_ms() >= 0.0:
 		on_server += " (direct %d ms)" % roundi(direct_ms())
 	return [["Connection", way], ["Delay", on_server]]
+
+## this player does not play the direct match that was started: the other one need not wait
+func decline(_session: int, _seat: int) -> void:
+	if link != null:
+		link.close()
 
 func close() -> void:
 	if link != null:

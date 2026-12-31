@@ -658,11 +658,21 @@ func _room_without_online() -> void:
 	LockerRoom.online = false
 	var without := fm.locker.rows().map(func(r): return r["act"])
 	var offer := str(fm.locker.hd_offer_text())
+	# in a browser it has Play a friend in that place instead, and never both
+	LockerRoom.friend = true
+	var browser := fm.locker.rows().map(func(r): return r["act"])
+	LockerRoom.online = true
+	var site := fm.locker.rows().map(func(r): return r["act"])
+	LockerRoom.friend = false
+	LockerRoom.online = false
 	fm.did.clear()
 	await _press(fm, "south south confirm")
 	LockerRoom.online = true
+	var friend := with.map(func(a): return "friend" if a == "online" else a)
+	if browser != friend or site != with:
+		fail("Play a friend in the menu: %s without a server, %s with one" % [browser, site])
 	with.erase("online")
-	if with != without or without.size() != LockerRoom.HUB.size() - 1:
+	if with != without or without.size() != LockerRoom.HUB.size() - 2:
 		fail("the menu without a server: %s" % [without])
 	elif fm.locker.page != "load" or "Online" in offer or not "stay the same." in offer:
 		fail("without a server the menu opens %s, and offers HD with %s" % [fm.locker.page, offer])

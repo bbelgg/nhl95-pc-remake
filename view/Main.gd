@@ -427,6 +427,8 @@ func _online_frame() -> void:
 	# before the server does, and its leaving the room ends the server's process
 	if (sim.finished or online.state == "closed") and _online_end_ms < 0.0:
 		_online_end_ms = now
+		if PerfLog.wanted():
+			print("online: the match ended, ", "played" if sim.finished else online.quiet())
 	var stay := online.stay_ms(sim.finished)
 	if _online_end_ms >= 0.0 and now - _online_end_ms > stay:
 		_online_end_ms = INF

@@ -35,6 +35,7 @@ var ticket: Dictionary = {}        # the relay ticket of that launch
 var direct_launch := false         # that launch is of a direct match, which needs no ticket
 var wait_host := "server"          # the room's host until the start (MatchRoute): "player" lets a link's messages through
 var error := ""                    # the last error code
+var by_code := false               # no lobby at all: a room between two players (CodeRoom)
 var events: Array = []
 var trace := false                 # print what the lobby says (App._online_dev)
 var ping_every_ms := 20000.0

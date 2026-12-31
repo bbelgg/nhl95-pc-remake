@@ -28,6 +28,7 @@ var opened_ms := 0.0               # from the start of the exchange to the open 
 var server_ms := -1.0               # our own round trip to the server, told to the other player
 var peer_server_ms := -1.0         # the other player's, -1: not told
 var farewell := PackedByteArray()    # after leaving a match early: the BYE for whoever still plays it
+var left := false                   # the other player has said goodbye for good (CodeRoom)
 var shed := 0                      # datagrams not sent because of BACKLOG_MAX
 var _pc: WebRTCPeerConnection = null
 var _channel: WebRTCDataChannel = null
@@ -107,7 +108,7 @@ func poll(now_ms: float) -> void:
 		_send_description()
 	if _channel != null:
 		_channel.poll()
-		if state != "open" and _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN:
+		if state != "open" and _channels_open():
 			state = "open"
 			opened_ms = now_ms - _started
 		while _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN and _channel.get_available_packet_count() > 0:
@@ -117,10 +118,18 @@ func poll(now_ms: float) -> void:
 			_fail("the channel closed")
 		elif now_ms - _pinged >= PING_MS:
 			_ping()
-	elif now_ms - _started > CONNECT_MS:
+	elif now_ms - _started > CONNECT_MS and not _waits():
 		_fail("no connection in %d s (%s)" % [int(CONNECT_MS / 1000.0), state])
-	if _pc != null and _pc.get_connection_state() in [WebRTCPeerConnection.STATE_FAILED, WebRTCPeerConnection.STATE_CLOSED]:
+	var now := _pc.get_connection_state() if _pc != null else WebRTCPeerConnection.STATE_NEW
+	if now == WebRTCPeerConnection.STATE_CLOSED or (now == WebRTCPeerConnection.STATE_FAILED and not _waits()):
 		_fail("the connection failed")
+
+## the other side is people who pass on codes (CodeLink): no hurry
+func _waits() -> bool:
+	return false
+
+func _channels_open() -> bool:
+	return _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN
 
 ## sends a datagram of the match; false when it was dropped
 func send(d: PackedByteArray) -> bool:
@@ -142,6 +151,7 @@ func _begin(other: String, now_ms: float) -> void:
 	peer_id = other
 	state = "gathering"
 	why = ""
+	left = false
 	_started = now_ms
 	_pc = WebRTCPeerConnection.new()
 	_pc.session_description_created.connect(_on_description)

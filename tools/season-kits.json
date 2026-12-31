@@ -1,0 +1,112 @@
+{
+	"about": "Home and road kits of the NHL clubs, 1979-80 to 1993-94, by the first year of a season. See docs/TEAM-COLORS.md.",
+	"parts": ["body", "shoulders", "sleeves", "stripe", "second stripe", "helmet", "pants", "socks"],
+	"clubs": {
+		"ATL": {"name": "Atlanta Flames", "kits": [
+			{"from": 1979, "to": 1979, "stripe": "EDGED", "pads": "STACK", "leather": "f7f1e7", "home": ["f8fafc", "f8fafc", "f8fafc", "dc192f", "ffb924", "f8fafc", "dc192f", "f8fafc"], "road": ["dc192f", "dc192f", "dc192f", "f8fafc", "ffb924", "dc192f", "dc192f", "dc192f"]}
+		]},
+		"BOS": {"name": "Boston Bruins", "kits": [
+			{"from": 1979, "to": 1982, "same_as": "BOS"},
+			{"from": 1983, "to": 1987, "stripe": "SPLIT", "pads": "RAILS", "leather": "28282c", "home": ["f8fafc", "f8fafc", "f8fafc", "ffb924", "23252c", "f8fafc", "23252c", "f8fafc"], "road": ["23252c", "23252c", "23252c", "ffb924", "f8fafc", "23252c", "23252c", "ffb924"]},
+			{"from": 1988, "to": 1993, "same_as": "BOS"}
+		]},
+		"BUF": {"name": "Buffalo Sabres", "kits": [
+			{"from": 1979, "to": 1993, "same_as": "BUF"}
+		]},
+		"CGY": {"name": "Calgary Flames", "kits": [
+			{"from": 1980, "to": 1993, "stripe": "EDGED", "pads": "STACK", "leather": "f7f1e7", "home": ["f8fafc", "f8fafc", "f8fafc", "dc192f", "ffb924", "f8fafc", "dc192f", "f8fafc"], "road": ["dc192f", "dc192f", "dc192f", "f8fafc", "ffb924", "dc192f", "dc192f", "dc192f"]}
+		]},
+		"CHI": {"name": "Chicago Blackhawks", "kits": [
+			{"from": 1979, "to": 1993, "same_as": "CHI"}
+		]},
+		"CLR": {"name": "Colorado Rockies", "kits": [
+			{"from": 1979, "to": 1981, "stripe": "EDGED", "pads": "PANEL", "leather": "efeadd", "home": ["f8fafc", "f8fafc", "f8fafc", "dc192f", "ffb924", "f8fafc", "164898", "f8fafc"], "road": ["164898", "164898", "164898", "dc192f", "ffb924", "164898", "164898", "164898"]}
+		]},
+		"DET": {"name": "Detroit Red Wings", "kits": [
+			{"from": 1979, "to": 1993, "stripe": "BAND", "pads": "RAILS", "leather": "f5f4ed", "home": ["f8fafc", "f8fafc", "dc192f", "dc192f", "f8fafc", "f8fafc", "dc192f", "f8fafc"], "road": ["dc192f", "dc192f", "dc192f", "f8fafc", "f8fafc", "dc192f", "dc192f", "dc192f"]}
+		]},
+		"EDM": {"name": "Edmonton Oilers", "kits": [
+			{"from": 1979, "to": 1993, "same_as": "EDM"}
+		]},
+		"HFD": {"name": "Hartford Whalers", "kits": [
+			{"from": 1979, "to": 1991, "stripe": "EDGED", "pads": "SLASH", "leather": "e6ebe7", "home": ["f8fafc", "f8fafc", "f8fafc", "0f8040", "132953", "f8fafc", "0f8040", "f8fafc"], "road": ["0f8040", "0f8040", "0f8040", "f8fafc", "132953", "0f8040", "0f8040", "0f8040"]},
+			{"from": 1992, "to": 1993, "same_as": "HFD"}
+		]},
+		"LA": {"name": "Los Angeles Kings", "kits": [
+			{"from": 1979, "to": 1979, "stripe": "CUFF", "pads": "STACK", "leather": "efeadd", "home": ["fcc428", "fcc428", "fcc428", "55338a", "55338a", "fcc428", "55338a", "fcc428"], "road": ["55338a", "55338a", "55338a", "fcc428", "fcc428", "55338a", "55338a", "55338a"]},
+			{"from": 1980, "to": 1987, "stripe": "EDGED", "pads": "STACK", "leather": "f3e9d2", "home": ["fcc428", "55338a", "55338a", "55338a", "f8fafc", "fcc428", "55338a", "fcc428"], "road": ["55338a", "fcc428", "fcc428", "fcc428", "f8fafc", "55338a", "55338a", "55338a"]},
+			{"from": 1988, "to": 1993, "same_as": "LA"}
+		]},
+		"MNS": {"name": "Minnesota North Stars", "kits": [
+			{"from": 1979, "to": 1980, "stripe": "SPLIT", "pads": "CHEVRON", "leather": "efeadd", "home": ["f8fafc", "00804a", "f8fafc", "00804a", "ffb924", "f8fafc", "00804a", "f8fafc"], "road": ["00804a", "f8fafc", "00804a", "ffb924", "f8fafc", "00804a", "00804a", "00804a"]},
+			{"from": 1981, "to": 1987, "stripe": "EDGED", "pads": "CHEVRON", "leather": "f2efe4", "home": ["f8fafc", "f8fafc", "f8fafc", "00804a", "ffb924", "f8fafc", "00804a", "f8fafc"], "road": ["00804a", "f8fafc", "00804a", "ffb924", "f8fafc", "00804a", "00804a", "00804a"]},
+			{"from": 1988, "to": 1990, "stripe": "SPLIT", "pads": "CHEVRON", "leather": "efeadd", "home": ["f8fafc", "f8fafc", "f8fafc", "00804a", "ffb924", "f8fafc", "23252c", "f8fafc"], "road": ["00804a", "00804a", "00804a", "ffb924", "23252c", "00804a", "23252c", "00804a"]},
+			{"from": 1991, "to": 1992, "same_as": "DAL"}
+		]},
+		"DAL": {"name": "Dallas Stars", "kits": [
+			{"from": 1993, "to": 1993, "same_as": "DAL"}
+		]},
+		"MTL": {"name": "Montreal Canadiens", "kits": [
+			{"from": 1979, "to": 1993, "stripe": "CANADIENS", "pads": "BARS", "leather": "f7f5eb", "home": ["f8fafc", "dc192f", "f8fafc", "dc192f", "132953", "f8fafc", "164898", "f8fafc"], "road": ["dc192f", "dc192f", "dc192f", "132953", "f8fafc", "164898", "164898", "dc192f"]}
+		]},
+		"NJ": {"name": "New Jersey Devils", "kits": [
+			{"from": 1982, "to": 1991, "stripe": "EDGED", "pads": "SLASH", "leather": "dddcd7", "home": ["f8fafc", "dc192f", "f8fafc", "dc192f", "1f5230", "f8fafc", "1f5230", "f8fafc"], "road": ["dc192f", "1f5230", "dc192f", "1f5230", "f8fafc", "dc192f", "1f5230", "dc192f"]},
+			{"from": 1992, "to": 1993, "same_as": "NJ"}
+		]},
+		"NYI": {"name": "New York Islanders", "kits": [
+			{"from": 1979, "to": 1993, "same_as": "NYI"}
+		]},
+		"NYR": {"name": "New York Rangers", "kits": [
+			{"from": 1979, "to": 1993, "same_as": "NYR"}
+		]},
+		"PHI": {"name": "Philadelphia Flyers", "kits": [
+			{"from": 1979, "to": 1981, "stripe": "BAND", "pads": "PANEL", "leather": "efeadd", "home": ["f8fafc", "f45516", "f45516", "f45516", "23252c", "f8fafc", "23252c", "f8fafc"], "road": ["f45516", "f45516", "f45516", "f8fafc", "23252c", "23252c", "23252c", "f45516"]},
+			{"from": 1982, "to": 1993, "same_as": "PHI"}
+		]},
+		"PIT": {"name": "Pittsburgh Penguins", "kits": [
+			{"from": 1979, "to": 1979, "stripe": "EDGED", "pads": "SLASH", "leather": "efeadd", "home": ["f8fafc", "f8fafc", "1a1f4f", "7f9fe6", "1a1f4f", "f8fafc", "1a1f4f", "f8fafc"], "road": ["1a1f4f", "1a1f4f", "1a1f4f", "7f9fe6", "f8fafc", "1a1f4f", "1a1f4f", "1a1f4f"]},
+			{"from": 1980, "to": 1982, "stripe": "EDGED", "pads": "SLASH", "leather": "f4eede", "home": ["f8fafc", "f8fafc", "ffb924", "23252c", "ffb924", "ffb924", "23252c", "f8fafc"], "road": ["23252c", "23252c", "ffb924", "f8fafc", "ffb924", "23252c", "23252c", "23252c"]},
+			{"from": 1983, "to": 1983, "stripe": "EDGED", "pads": "SLASH", "leather": "f4eede", "home": ["ffb924", "ffb924", "23252c", "23252c", "f8fafc", "ffb924", "23252c", "ffb924"], "road": ["23252c", "23252c", "ffb924", "f8fafc", "ffb924", "23252c", "23252c", "23252c"]},
+			{"from": 1984, "to": 1991, "stripe": "EDGED", "pads": "SLASH", "leather": "f4eede", "home": ["f8fafc", "f8fafc", "ffb924", "23252c", "ffb924", "ffb924", "23252c", "f8fafc"], "road": ["23252c", "23252c", "ffb924", "f8fafc", "ffb924", "23252c", "23252c", "23252c"]},
+			{"from": 1992, "to": 1993, "same_as": "PIT"}
+		]},
+		"QUE": {"name": "Quebec Nordiques", "kits": [
+			{"from": 1979, "to": 1993, "stripe": "BAND", "pads": "CHEVRON", "leather": "e6edf2", "home": ["f8fafc", "f8fafc", "f8fafc", "0976da", "0976da", "f8fafc", "0976da", "f8fafc"], "road": ["0976da", "0976da", "0976da", "f8fafc", "f8fafc", "0976da", "0976da", "0976da"]}
+		]},
+		"STL": {"name": "St. Louis Blues", "kits": [
+			{"from": 1979, "to": 1983, "stripe": "EDGED", "pads": "STACK", "leather": "efeadd", "home": ["f8fafc", "1c50a6", "f8fafc", "1c50a6", "ffb924", "f8fafc", "1c50a6", "f8fafc"], "road": ["1c50a6", "ffb924", "1c50a6", "ffb924", "f8fafc", "1c50a6", "1c50a6", "1c50a6"]},
+			{"from": 1984, "to": 1993, "stripe": "EDGED", "pads": "STACK", "leather": "f1ecde", "home": ["f8fafc", "f8fafc", "f8fafc", "164898", "ffb924", "f8fafc", "164898", "f8fafc"], "road": ["164898", "164898", "164898", "ffb924", "f8fafc", "164898", "164898", "164898"]}
+		]},
+		"TOR": {"name": "Toronto Maple Leafs", "kits": [
+			{"from": 1979, "to": 1991, "stripe": "BAND", "pads": "RAILS", "leather": "eff2f4", "home": ["f8fafc", "103981", "f8fafc", "103981", "103981", "f8fafc", "103981", "f8fafc"], "road": ["103981", "f8fafc", "103981", "f8fafc", "f8fafc", "103981", "103981", "103981"]},
+			{"from": 1992, "to": 1993, "same_as": "TOR"}
+		]},
+		"VAN": {"name": "Vancouver Canucks", "kits": [
+			{"from": 1979, "to": 1984, "stripe": "ANGLED", "pads": "STACK", "leather": "efeadd", "home": ["fcc428", "23252c", "fcc428", "23252c", "e8391c", "fcc428", "23252c", "fcc428"], "road": ["23252c", "e8391c", "23252c", "fcc428", "e8391c", "23252c", "23252c", "23252c"]},
+			{"from": 1985, "to": 1988, "stripe": "EDGED", "pads": "STACK", "leather": "29292d", "home": ["fcc428", "fcc428", "fcc428", "e8391c", "23252c", "fcc428", "23252c", "fcc428"], "road": ["23252c", "23252c", "23252c", "e8391c", "fcc428", "23252c", "23252c", "23252c"]},
+			{"from": 1989, "to": 1993, "same_as": "VAN"}
+		]},
+		"SJ": {"name": "San Jose Sharks", "kits": [
+			{"from": 1991, "to": 1993, "same_as": "SJ"}
+		]},
+		"OTT": {"name": "Ottawa Senators", "kits": [
+			{"from": 1992, "to": 1993, "same_as": "OTT"}
+		]},
+		"TB": {"name": "Tampa Bay Lightning", "kits": [
+			{"from": 1992, "to": 1993, "same_as": "TB"}
+		]},
+		"ANA": {"name": "Mighty Ducks of Anaheim", "kits": [
+			{"from": 1993, "to": 1993, "same_as": "ANA"}
+		]},
+		"FLA": {"name": "Florida Panthers", "kits": [
+			{"from": 1993, "to": 1993, "same_as": "FLA"}
+		]},
+		"WSH": {"name": "Washington Capitals", "kits": [
+			{"from": 1979, "to": 1993, "stripe": "CUFF", "pads": "PANEL", "leather": "efede5", "home": ["f8fafc", "dc192f", "f8fafc", "dc192f", "132953", "f8fafc", "132953", "f8fafc"], "road": ["dc192f", "f8fafc", "dc192f", "f8fafc", "132953", "dc192f", "132953", "dc192f"]}
+		]},
+		"WPG": {"name": "Winnipeg Jets", "kits": [
+			{"from": 1979, "to": 1989, "stripe": "CUFF", "pads": "BARS", "leather": "f5f1ea", "home": ["f8fafc", "1a3d80", "f8fafc", "1a3d80", "dc192f", "f8fafc", "1a3d80", "f8fafc"], "road": ["1a3d80", "f8fafc", "1a3d80", "f8fafc", "dc192f", "1a3d80", "1a3d80", "1a3d80"]},
+			{"from": 1990, "to": 1993, "same_as": "WPG"}
+		]}
+	}
+}

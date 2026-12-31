@@ -13,6 +13,7 @@ var lobby: LobbyClient
 var link: DirectLink
 var how := ""
 var over := false
+var result := {}
 var _asked := false
 var _said := ""                    # the link's state as last printed
 var _sent := 0
@@ -96,6 +97,7 @@ func _exchange(now_ms: float) -> void:
 		_done_ms = now_ms
 	if _done_ms >= 0.0 and now_ms - _done_ms > LINGER_MS:
 		over = true
-		print("linkcheck: result ", JSON.stringify({"sent": _sent, "shed": link.shed, "came": _seen.size(), "big": _big,
+		result = {"sent": _sent, "shed": link.shed, "came": _seen.size(), "big": _big,
 			"late": _late, "twice": _twice, "damaged": _damaged, "rtt_ms": snappedf(link.rtt(), 0.1),
-			"lobby_rtt_ms": snappedf(lobby.rtt(), 0.1), "open_ms": int(link.opened_ms), "stalls": _stalls}))
+			"lobby_rtt_ms": snappedf(lobby.rtt() if lobby != null else -1.0, 0.1), "open_ms": int(link.opened_ms), "stalls": _stalls}
+		print("linkcheck: result ", JSON.stringify(result))

@@ -79,6 +79,8 @@ goalies, penalties and the computer's play have not been changed.
 - **Two players over the internet** (20 December), or practice against the computer. Create a room or join
   one from the list, and stay in it for a rematch. Each player chooses their own team (21 December).
   A copy of the game without a server for it has no Online in the menu (31 December).
+- **Play a friend** (31 December). A browser version without Online can still play over the internet. You send your friend a
+  code in any chat, paste the reply, and your browsers connect straight to each other. Some networks do not allow it.
 - **All offline match settings work online** (22 December). The room's creator sets the rules. Each
   player has their own team, jersey, lines, cursor and position lock.
 - **Player names, Ready button and room invite links** (23 December).

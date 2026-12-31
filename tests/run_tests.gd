@@ -102,7 +102,7 @@ const PLAN := [
 	["ControllerTests", ["front_controller_owner_tests", "front_menu_split_tests", "await:front_pad_menu_tests",
 		"pad_player_tests", "pad_restart_tests"]],
 	["LockerRoomTests", ["await:locker_room_tests"]],
-	["FrontScreenTests", ["front_gallery_tests", "online_room_tests", "online_change_tests", "await:saved_game_delete_tests"]],
+	["FrontScreenTests", ["front_gallery_tests", "online_room_tests", "friend_page_tests", "code_room_tests", "online_change_tests", "await:saved_game_delete_tests"]],
 	["LeagueSetupTests", [
 		"_nl_backdrop"
 	]],
@@ -178,7 +178,7 @@ const PLAN := [
 	["SimCoreTests", ["layer_boundary_tests", "env_vars_documented"]],
 	["GoldenTests", ["golden_tier_tests", "stats_pages_tests"]],
 	["NetRelayTests", ["relay_tests"]],
-	["NetTests", ["determinism_tests", "wire_tests", "direct_link_tests", "pick_tests", "settings_tests", "own_pick_tests",
+	["NetTests", ["determinism_tests", "wire_tests", "direct_link_tests", "link_code_tests", "pick_tests", "settings_tests", "own_pick_tests",
 		"loopback_tests", "authority_tests", "pacing_tests", "catch_up_tests", "direct_match_tests", "rollback_tests", "rebound_tests", "no_pause_tests",
 		"await:online_leave_tests", "snapshot_tests"]],
 ]

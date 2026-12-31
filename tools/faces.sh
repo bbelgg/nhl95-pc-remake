@@ -7,6 +7,7 @@
 #       First Last|photo.png|hair color|length|beard, a line for each)
 #   tools/faces.sh remove "First Last"
 #   tools/faces.sh list
+#   tools/faces.sh names                          (every player in the rosters, as add and all want him written)
 #
 # The name is the one in the game's rosters. The result is in private/faces/, not in this repository: the
 # pictures are made from other people's photos.

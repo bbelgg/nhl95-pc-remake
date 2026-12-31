@@ -52,7 +52,7 @@ The 1994–95 teams take their logos from the original game files. Washington's 
 - A file is named by set and code, such as `SM27-TAP.svg` or `.png`. `SM94-` teams without a file use the `SM27-` one.
 - A `-dark` file, such as `SM27-TPS-dark.svg`, is used on the scoreboard and on dark jerseys. A `-light` file is used on the ice and on the other jerseys.
 - An `NHL27-` file for a returning club, such as `NHL27-PIT.svg`, replaces its 1994–95 logo in NHL 2026–27 only.
-- A team without a file has no logo.
+- A team without a file has no logo. [GET-MORE.md](GET-MORE.md) tells how to find one.
 - A `-chest` file, such as `NYR-chest-light.png` and `NYR-chest-dark.png`, is what a team wears on its chest in place of the logo: the Rangers have their name there. It goes by the name of the kit (`NYR`, `SM27-TAP`), is 256 by 192 pixels and keeps its margins. Ice and scoreboard show the logo.
 - The team cards of the front menu and the seats of an online room show a player in the chosen jersey (`frontend/KitPreview.gd`): the live 3D skater with HD, who turns round when the jersey changes, and a classic picture without it.
 - The team cards of the front menu show the same logos, with or without HD graphics. In the browser they come with the HD download; before it, only teams with a 1994–95 logo have one.

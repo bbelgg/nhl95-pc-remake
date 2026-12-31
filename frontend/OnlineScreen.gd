@@ -58,7 +58,10 @@ func _init(url: String, name: String, setup: Dictionary, client: LobbyClient = n
 		stun := "") -> void:
 	own = own_picks
 	lobby = client if client != null else LobbyClient.new(url, name)
-	route = MatchRoute.new(lobby, DirectLink.new(lobby, stun) if DirectLink.available() else null)
+	if lobby.by_code:
+		route = CodeRoute.new(lobby, lobby.link)
+	else:
+		route = MatchRoute.new(lobby, DirectLink.new(lobby, stun) if DirectLink.available() else null)
 	choice = setup
 
 const ERRORS := {
@@ -81,8 +84,8 @@ const ERRORS := {
 
 ## the rows, as MenuSheet.row, with what they do: action, arg
 func rows() -> Array:
-	if not lobby.connected():
-		return ([_row("Try again", "retry")] if lobby.closed() else []) + [_row("Back", "back")]
+	if not lobby.connected() or (lobby.by_code and lobby.lobby_id == ""):
+		return ([_row("Try again", "retry")] if lobby.closed() and not lobby.by_code else []) + [_row("Back", "back")]
 	var out: Array = []
 	if lobby.lobby_id == "":
 		out.append(_row("Create a room", "create", null, lobby.server_hosting))
@@ -115,7 +118,7 @@ func rows() -> Array:
 		out.append(_value("Computer's roster set", RosterSets.roster_set_name(c["set"]), "cpu_set"))
 		out.append(_value("Computer's team", _team_name(c), "cpu_team"))
 		out.append(_jersey_row("Computer's jersey", c, "cpu_jersey"))
-	if route.link != null and lobby.seated() >= 2:
+	if route.link != null and lobby.seated() >= 2 and not lobby.by_code:
 		out.append(_way_row())
 	if link_base != "" and lobby.seated() < 2:
 		out.append(_row("Copy invite link", "link"))
@@ -146,20 +149,19 @@ func _way_note() -> String:
 ## the page as it is now, for MenuSheet.page()
 func page() -> Dictionary:
 	var r := rows()
-	var p := {"title": "Online", "hints": [["move", "Move"], ["confirm", "Choose"], ["escape", "Back"]]}
+	var p := {"title": "Play a friend" if lobby.by_code else "Online", "hints": [["move", "Move"], ["confirm", "Choose"], ["escape", "Back"]]}
 	if lobby.connected() and lobby.lobby_id != "":
 		p["title"] = lobby.room_name
 		p["paint"] = _paint_room
 		p["shown"] = {"rows": r, "sel": sel, "seats": seats(), "settings": _room_text(),
 			"note": _told(), "hd": KitPreview.hd()}
 		if r[clampi(sel, 0, r.size() - 1)]["kind"] == "value":
-			p["hints"] = [["move", "Move"], ["change", "Change"], ["escape", "Main menu"]]
-		else:
-			p["hints"][2] = ["escape", "Main menu"]
+			p["hints"][1] = ["change", "Change"]
+		p["hints"][2] = ["escape", "Leave the room" if lobby.by_code else "Main menu"]
 		return p
 	p["rows"] = r
 	p["sel"] = sel
-	if not lobby.connected():
+	if not lobby.connected() or lobby.by_code:
 		p["help"] = ["", ("%s\n\n%s" % [note, _no_connection()]).strip_edges()]
 		return p
 	var about: String = {
@@ -181,6 +183,8 @@ func page() -> Dictionary:
 	return p
 
 func _no_connection() -> String:
+	if lobby.by_code:
+		return "%s Make a new invite to play again." % lobby.ended if lobby.closed() else "Connected. The room opens when your friend is back on the game's page."
 	if not lobby.closed():
 		return "Connecting to the online server..."
 	if lobby.player_id != "":
@@ -636,6 +640,8 @@ func confirm() -> bool:
 			return false
 		"leave":
 			lobby.leave()
+			if lobby.by_code:
+				return true
 	sel = 0
 	_sel_key = ""
 	return false
@@ -775,8 +781,8 @@ func take_match() -> Array:
 	_reset_ready()                     # a rematch is agreed again
 	if not setup.missing.is_empty():
 		note = MISSING
-		if lobby.direct_launch and route.link != null:
-			route.link.close()         # (the other one need not wait for this player)
+		if lobby.direct_launch:
+			route.decline(int(lobby.launch.session_id), lobby.my_slot())
 		lobby.direct_launch = false
 		if lobby.is_leader():
 			lobby.match_over()
@@ -788,8 +794,8 @@ func take_match() -> Array:
 ## back from a match: what App.play_online_async answered (0 there was no way to play it) and why it ended
 func came_back(r: int, why: String, direct: bool, alone: bool) -> void:
 	if direct:
-		if r == 4 and route.link != null:
-			route.link.close()         # (the other one need not wait for this player)
+		if r == 4:
+			route.decline(int(lobby.launch.session_id), lobby.my_slot())
 		if lobby.is_leader():
 			lobby.match_over()
 	elif alone and r != 1 and lobby.is_leader():

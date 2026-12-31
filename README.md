@@ -19,6 +19,10 @@ same people only, as they contain team logos and faces that are not ours. Setup 
 [recomp-net-server](https://github.com/RetroPortingToolKit/recomp-net-server) with changes that are not published yet
 ([docs/ONLINE.md](docs/ONLINE.md#server-side)). Everything else works without a server.
 
+**You can still play a friend.** The browser version you build has Play a friend in the menu: you send each other a
+code in any chat, and your browsers connect straight to each other. To make a code, your browser asks a server of Google's
+for your public address. Some networks do not allow such a connection.
+
 ## Screenshots
 
 The menus in these pictures are from before 23 December 2026, when they were redesigned. The matches show the
@@ -415,6 +419,7 @@ The gameplay data (`data/exe_data.bin`, `data/tables.json`) and the original gam
 * [docs/ONLINE.md](docs/ONLINE.md) and [docs/P2P.md](docs/P2P.md): online matches through the server and directly.
 * [docs/WEB.md](docs/WEB.md): the browser build and its site. [docs/RELEASE.md](docs/RELEASE.md): how a new version goes there.
 * [docs/HD.md](docs/HD.md): the HD graphics.
+* [docs/GET-MORE.md](docs/GET-MORE.md): how to add faces, logos and team colors, with prompts for an AI assistant.
 * [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md): every environment variable (direct match start, screenshots, debug output).
 * Tests: `tools/test.sh` (see [SETUP.md](SETUP.md#running-the-tests)); macOS app: `tools/build-macos.sh`.
 

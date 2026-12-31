@@ -15,6 +15,7 @@ const HUB := [
 	["match", "Play a game", "Pick two teams and face off."],
 	["season", "Season", "Playoffs and leagues, new or continued."],
 	["online", "Online", "Play against somebody over the internet."],
+	["friend", "Play a friend", "Play over the internet. One of you sends the other a code in any chat."],
 	["load", "Load game", "Every saved game, playoff series and league in one list."],
 	["options", "Options", "Rules, speed, goalies, both teams, screen and sound."],
 	["controllers", "Controllers", "The keys and buttons for playing. The menus work with any controller as it is."],
@@ -22,6 +23,8 @@ const HUB := [
 ]
 ## whether there is a server to play Online on (App.has_online). Without one the menu does not name it
 static var online := true
+## whether it names "Play a friend" when there is no such server: in a browser, which can connect to another one
+static var friend := false
 const EXTRAS := [
 	["how_to_play", "How to play", "The keys and buttons on the ice, and how goalie coverage and the new rebounds work."],
 	["registry", "Central Registry", "Edit players and move them between teams."],
@@ -93,7 +96,7 @@ static func row(kind: String, act: String, label: String, value: String, help: S
 func rows() -> Array:
 	match page:
 		"hub":
-			var out := HUB.filter(func(h): return online or h[0] != "online").map(func(h): return row("go", h[0], h[1], "", h[2]))
+			var out := HUB.filter(func(h): return {"online": online, "friend": friend and not online}.get(h[0], true)).map(func(h): return row("go", h[0], h[1], "", h[2]))
 			out[0]["help"] += "\n%s - %s" % [team_name(0), team_name(1)]
 			if _has_hd():
 				out[-1]["help"] = "HD graphics, h" + out[-1]["help"].substr(1)
@@ -570,7 +573,7 @@ func _confirm() -> int:
 			_question(["Remove the HD graphics?", "You can download them again." if HdDownload.state() != "" else "You can install them again from the zip file."], ["Keep them", "Remove"], "hd_remove")
 		"lines":
 			_open_lines(int(TABS[tab][1]) - 1)
-		"online", "controllers", "how_to_play", "registry", "gallery", "credits", "mod_credits":
+		"online", "friend", "controllers", "how_to_play", "registry", "gallery", "credits", "mod_credits":
 			await fm.open_screen(r["act"])
 		_:
 			_change(1)

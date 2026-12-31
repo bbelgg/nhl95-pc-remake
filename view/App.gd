@@ -55,6 +55,7 @@ func _ready() -> void:
 		_link_check(_query("linkcheck"))
 		return
 	LockerRoom.online = has_online()
+	LockerRoom.friend = DirectLink.available()
 	var online := _online_switch()
 	if online != "":
 		if online != "menu":           # (menu: the menus as always, only the log lines)
@@ -383,7 +384,8 @@ func _play_session_async(open: Callable, humans: Array) -> int:
 
 ## NHL_ONLINE (desktop) / ?online= (web): an online match without the menus, for testing:
 ## "solo" (a room alone against the computer), "create" (a room for two; its id is printed),
-## "join:ID", or "menu" (the menus, with the log lines of a match). NHL_LOBBY_URL is the lobby (default: the page's own server on the web,
+## "join:ID", or "menu" (the menus, with the log lines of a match); web: "invite" and "reply", a room without a lobby
+## between two who pass on codes (CodeRoom), with ?matches= so many. NHL_LOBBY_URL is the lobby (default: the page's own server on the web,
 ## ws://127.0.0.1:8765/ws on the desktop); NHL_ONLINE_PERIOD (web: ?period=) the period in seconds;
 ## NHL_ONLINE_PICK (web: ?pick=) "set:team", this player's own team; ?direct the direct link (docs/P2P.md).
 func _online_switch() -> String:
@@ -428,8 +430,12 @@ func take_invited_room() -> String:
 func has_online() -> bool:
 	if OS.has_environment("NHL_LOBBY_URL") or _online_switch() != "" or _query("lobby") != "":
 		return true
+	return _page_says("data-online") == "yes"
+
+## a setting that tools/build-web.sh wrote into the page (web), else ""
+func _page_says(what: String) -> String:
 	var page = JavaScriptBridge.get_interface("document") if OS.has_feature("web") else null
-	return page != null and str(page.documentElement.getAttribute("data-online")) == "yes"
+	return str(page.documentElement.getAttribute(what)) if page != null and page.documentElement.hasAttribute(what) else ""
 
 func lobby_url() -> String:
 	if OS.has_environment("NHL_LOBBY_URL"):
@@ -442,11 +448,14 @@ func lobby_url() -> String:
 			return "%s//%s/ws" % ["wss:" if str(loc.protocol) == "https:" else "ws:", str(loc.host)]
 	return "ws://127.0.0.1:8765/ws"
 
-## the server that tells a browser its public address for a direct link (docs/P2P.md): beside the
-## site; none on this computer. ?stun=HOST:PORT names another
+## the server that tells a browser its public address for a direct link (docs/P2P.md), "": none. A site with a lobby
+## has its own beside it, and none on this computer. Else it is the one the page was built with (NHL95_WEB_STUN,
+## tools/build-web.sh). ?stun=HOST:PORT names another, ?stun=none none
 func stun_server() -> String:
 	if _query("stun") != "" or not OS.has_feature("web"):
-		return _query("stun")
+		return _query("stun") if _query("stun") != "none" else ""
+	if _page_says("data-online") != "yes" and _query("lobby") == "":
+		return _page_says("data-stun")
 	var loc = JavaScriptBridge.get_interface("location")
 	return "%s:3478" % loc.hostname if loc != null and str(loc.protocol) == "https:" else ""
 
@@ -464,17 +473,36 @@ func _online_dev(how: String) -> void:
 		choice[side] = pick.get("team", 0)
 		if pick.has("jersey"):
 			choice["jersey_" + side] = pick["jersey"]
-	var more = JSON.parse_string(OS.get_environment("NHL_ONLINE_SETTINGS")) if OS.has_environment("NHL_ONLINE_SETTINGS") else null
+	var settings := _query("settings") if web else OS.get_environment("NHL_ONLINE_SETTINGS")
+	var more = JSON.parse_string(settings) if settings != "" else null
 	if more is Dictionary:
 		choice.merge(more, true)
-	var page := OnlineScreen.new(lobby_url(), "Player", choice, null, [pick, pick], stun_server())
+	var by_code: CodeRoom = null
+	if how in ["invite", "reply"]:
+		var codes := CodeExchange.new(how == "invite", stun_server())
+		while not codes.codes.is_open():
+			await get_tree().process_frame
+			codes.poll(Time.get_ticks_usec() / 1000.0)
+		codes.hide()
+		by_code = CodeRoom.new(codes.codes, how == "invite", "Ann" if how == "invite" else "Bob", choice)
+	var page := OnlineScreen.new(lobby_url(), "Player", choice, by_code, [pick, pick], stun_server())
 	var lc := page.lobby
 	lc.trace = true
 	# ?direct (web): the two players connect to each other, and the match runs at the creator's
-	var direct := page.route.link != null and _query_word("direct")
+	var direct := by_code != null or (page.route.link != null and _query_word("direct"))
 	if not direct:
 		page.route = MatchRoute.new(lc)
 	page.solo = how == "solo"
+	for n in maxi(int(_query("matches")), 1):
+		if not await _online_dev_match(page, how, choice, direct, web):
+			return
+	page.close()
+	if not web:
+		get_tree().quit(0)
+
+## one match of it; false when it did not begin
+func _online_dev_match(page: OnlineScreen, how: String, choice: Dictionary, direct: bool, web: bool) -> bool:
+	var lc := page.lobby
 	page.ready = true
 	if how.begins_with("join:"):
 		page.join_wanted = how.substr(5)
@@ -484,13 +512,13 @@ func _online_dev(how: String) -> void:
 	while not page.poll():
 		await get_tree().process_frame
 		if lc.closed() or Time.get_ticks_msec() - t0 > 600000:
-			print("online: no match (", lc.error, ")")
+			print("online: no match (", lc.ended if lc.by_code else lc.error, ")")
 			get_tree().quit(1)
-			return
+			return false
 		if direct and page.route.link.state == "failed":
 			print("online: no direct link (", page.route.link.why, ")")
-			return
-		if lc.connected() and not asked and page.join_wanted == "" and not how.begins_with("join:"):
+			return false
+		if lc.connected() and not asked and not lc.by_code and page.join_wanted == "" and not how.begins_with("join:"):
 			asked = true
 			lc.create("NHL95 test", choice)
 		page.ready = true                # (a room entered takes it back)
@@ -502,12 +530,13 @@ func _online_dev(how: String) -> void:
 	if m.is_empty():
 		print("online: a team's roster set is not here")
 		get_tree().quit(1)
-		return
+		return false
 	if direct:
 		print("online: direct (%s), seat %d, session %s, %.0f ms" % [lc.direct_launch, m[2], m[1], page.route.link.rtt()])
 	else:
 		print("online: wire slot %s, session %s, humans %s, team %d:%d against %d:%d" % [m[2], m[1],
 			str(m[4]), m[3].set_home, m[3].home, m[3].set_away, m[3].away])
+	lc.direct_launch = false           # (the next one is another start)
 	lobby = lc
 	var r: int
 	if direct:
@@ -516,13 +545,19 @@ func _online_dev(how: String) -> void:
 		r = await play_online_async(m[0], m[1], m[2], m[3], m[4])
 	lobby = null
 	print("online: match over (%d), %s, %s" % [r, match_node_report, _match_settings_report])
-	page.close()
-	if not web:
-		get_tree().quit(0)
+	if lc.by_code:
+		page.came_back(r, match_end, direct, false)
+	return true
 
 ## ?linkcheck=create, ?linkcheck=join:ID (web): a trial of the direct link between two browsers, without
 ## a match (LinkCheck); ?stun=HOST:PORT the server that tells each its public address
+## ?linkcheck=invite, ?linkcheck=reply: the same between two people who pass on codes, without a lobby (CodeCheck)
 func _link_check(how: String) -> void:
+	if how in ["invite", "reply"]:
+		var codes := CodeCheck.new(how, stun_server())
+		while true:                    # (the page stays, with what came of it)
+			await get_tree().process_frame
+			codes.poll(Time.get_ticks_usec() / 1000.0)
 	var lc := LobbyClient.new(lobby_url(), "Player")
 	var check := LinkCheck.new(lc, how, _query("stun"))
 	while not check.over and not lc.closed():

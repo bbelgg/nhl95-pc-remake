@@ -32,7 +32,7 @@ func poll(now_ms: float, row: int = 8) -> void:
 	link.poll(now_ms)
 	if not link.is_open():
 		state = "closed"
-		close_reason = "the direct link is gone (%s)" % link.why
+		close_reason = GONE if link.left else "the direct link is gone (%s)" % link.why
 		return
 	if _opened_at < 0.0:
 		_opened_at = now_ms

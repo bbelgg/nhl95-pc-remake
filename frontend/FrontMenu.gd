@@ -959,6 +959,8 @@ func open_screen(name: String) -> void:
 			await HowToPlay.guide(fe, gameplay_guide_lines())
 		"online":
 			await open_online()
+		"friend":
+			await open_friend()
 		"credits":
 			await open_credits()
 	await fe.sheet.keys_up()
@@ -1360,10 +1362,15 @@ func open_online() -> void:
 	online.join_wanted = room_wanted
 	room_wanted = ""
 	online.wants_name = online.lobby.display_name == PlayerName.NOBODY
+	await _online_page()
+
+## the page `online` until it is left, with its matches
+func _online_page() -> void:
 	fe.sheet.begin()
 	while true:
 		if online.poll():
 			await _play_online()
+			_keep_page(online.lobby.by_code)
 		HdDownload.logos_came()    # (an invite link comes here before the front menu's own loop)
 		fe.sheet.page(online.page())
 		var act: String = await fe.sheet.wait(1)
@@ -1377,6 +1384,74 @@ func open_online() -> void:
 	online.close()
 	online = null
 
+## Play a friend (FriendScreen): the codes, then the online room's page on the connection they opened
+func open_friend() -> void:
+	await HowToPlay.offer(fe)
+	var at := FriendScreen.new(PlayerName.current(), fe.app.stun_server() if fe.app != null else "")
+	fe.sheet.begin()
+	while true:
+		fe.sheet.page(at.page())
+		var act: String = await fe.sheet.wait()
+		at.point(fe.sheet.pointed["row"])
+		var chosen := at.act(act)
+		if chosen == "back":
+			return
+		if chosen == "name" or (chosen != "" and at.name == PlayerName.NOBODY):
+			var typed := await _type_name(at.name)
+			if typed != "":
+				PlayerName.save(typed)
+				at.name = typed
+		if chosen in ["invite", "reply"]:
+			_keep_page(true)
+			var codes := await _friend_codes(CodeExchange.new(chosen == "invite", at.stun))
+			if codes != null:
+				await _friend_room(codes, chosen == "invite", at.name)
+			_keep_page(false)
+			fe.sheet.begin()
+
+## the browser asks before it closes or reloads the page: the codes and the connection would be gone
+func _keep_page(on: bool) -> void:
+	if fe.app != null:
+		fe.app.warn_before_leaving(on)
+
+## the codes back and forth on the page's panel: the open connection, null when the player went back
+func _friend_codes(exchange: CodeExchange) -> CodeLink:
+	var codes := exchange.codes
+	fe.sheet.page({"title": "Play a friend"})
+	fe.sheet.begin()
+	while not codes.is_open():
+		exchange.poll(Time.get_ticks_usec() / 1000.0)
+		# (the panel has the keys; a controller's buttons come here)
+		if (await fe.sheet.wait(1) == "escape" or exchange.left) and not codes.is_open():
+			var sent := codes.code != "" and codes.state != "failed"
+			exchange.hide()
+			if not sent or await _drop_codes(codes):
+				exchange.close()
+				return null
+	exchange.hide()
+	return codes
+
+## Back when a code is out: whether to give it up. A connection that opens meanwhile takes the question away
+func _drop_codes(codes: CodeLink) -> bool:
+	var over := [false]
+	var keep := func():
+		codes.poll(Time.get_ticks_usec() / 1000.0)
+		if codes.is_open() and not over[0]:
+			over[0] = true
+			ui.push_key(MenuHub.ESC)
+	fe.get_tree().process_frame.connect(keep)
+	var out: int = await fe.sheet.ask(["Stop waiting for your friend?", "The code you made stops working."], ["Wait", "Stop"])
+	fe.get_tree().process_frame.disconnect(keep)
+	return out == 1 and not codes.is_open()
+
+func _friend_room(codes: CodeLink, invites: bool, name: String) -> void:
+	var choice := online_choice()
+	var own := online_own()
+	online = OnlineScreen.new("", name, choice, CodeRoom.new(codes, invites, name, choice), own)
+	if lines_refused:
+		online.note = "Your edited lines cannot be used here: the team's own lines are played."
+	await _online_page()
+
 ## "My name" on the online page: typed, saved and told to the lobby; Esc keeps the old one
 func _ask_online_name() -> void:
 	online.ask_name = false
@@ -1385,11 +1460,16 @@ func _ask_online_name() -> void:
 	# is acted on by the page afterwards, so a room link is joined under the typed name
 	var keep := func(): online.lobby.poll(Time.get_ticks_msec())
 	fe.get_tree().process_frame.connect(keep)
+	var typed := await _type_name(now)
+	fe.get_tree().process_frame.disconnect(keep)
+	if typed != "":
+		online.rename(typed)
+
+## a name for the other players, "" when the old one is kept
+func _type_name(now: String) -> String:
 	var typed: String = await fe.text_entry_dialog("Your name online", PlayerName.MAX_LEN, 4, false,
 		"" if now == PlayerName.NOBODY else now)
-	fe.get_tree().process_frame.disconnect(keep)
-	if fe.entry_key != 0x1b:
-		online.rename(typed)
+	return PlayerName.clean(typed) if fe.entry_key != 0x1b else ""
 
 ## Esc in a room: whether to leave it. The room is read on meanwhile, and a match that starts, or
 ## a room that is gone, takes the question away
@@ -1401,8 +1481,12 @@ func _leave_room() -> bool:
 			over[0] = true             # (one press: a second one would go to the page)
 			ui.push_key(MenuHub.ESC)
 	fe.get_tree().process_frame.connect(keep)
-	var out: int = await fe.sheet.ask(["Leave the room?", "The other player stays without you." if online.lobby.seated() > 1
-		else "The room closes."], ["Stay", "Leave"])
+	var after := "The room closes."
+	if online.lobby.by_code:
+		after = "It closes for both of you. To play again you need new codes."
+	elif online.lobby.seated() > 1:
+		after = "The other player stays without you."
+	var out: int = await fe.sheet.ask(["Leave the room?", after], ["Stay", "Leave"])
 	fe.get_tree().process_frame.disconnect(keep)
 	return out == 1
 

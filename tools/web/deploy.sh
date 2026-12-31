@@ -34,7 +34,7 @@ remote() {
   "${SSH[@]}" bash -s <<< "$2"
 }
 
-for f in index.html index.js shell.js hd.js screen.js index.wasm index.pck index.wasm.gz index.pck.gz version.json; do
+for f in index.html index.js shell.js hd.js screen.js code.js index.wasm index.pck index.wasm.gz index.pck.gz version.json; do
   [ -f "$build/$f" ] || refuse "missing $build/$f (run tools/build-web.sh)"
 done
 if [ "${NHL95_WEB_HD:-0}" = 1 ] && [ ! -f "$build/hd/index.json" ]; then

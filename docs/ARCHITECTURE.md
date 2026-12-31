@@ -115,7 +115,7 @@ nothing on one machine alone may change it. `SimDigest` finds a difference.
 |---|---|
 | `LobbyClient.gd` | Rooms, seats and ready marks; `GAME_VERSION`. |
 | `MatchRoute.gd` | Whether a room's match goes through the server or directly. |
-| `NetSession.gd`, `DirectSession.gd` over `DirectLink.gd` | A match's connection: the server's relay, or WebRTC between two browsers. |
+| `NetSession.gd`, `DirectSession.gd` over `DirectLink.gd` | A match's connection: the server's relay, or WebRTC between two browsers. `CodeLink.gd` sets the latter up with codes (`LinkCode.gd`) that people pass on, without a lobby, and `CodeRoom.gd` with `CodeRoute.gd` is the room of those two. `CodeExchange.gd` shows the codes on the page's own panel, for `frontend/FriendScreen.gd`, "Play a friend" ([CODE-PLAY-PLAN.md](CODE-PLAY-PLAN.md)). |
 | `Wire.gd` | The messages. |
 | `Authority.gd` | Seals the rows of input: on the match server, or at the room's creator in a direct match. |
 | `NetClient.gd`, `Rollback.gd`, `MatchSnapshot.gd` | A player's side: his own steps at once, corrected when the sealed rows differ. |

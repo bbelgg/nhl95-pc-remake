@@ -1385,6 +1385,266 @@ func _change_back(caps: Dictionary) -> bool:
 			return false
 	return true
 
+## two ends of a connection by codes, without browsers: words and datagrams arrive at the other one's next poll
+class _FakeCodes extends CodeLink:
+	var other: _FakeCodes = null
+	var words: Array[String] = []      # on their way here
+	var datagrams: Array[PackedByteArray] = []
+	func _init() -> void:
+		super("")
+		state = "open"
+	func say(text: String) -> bool:
+		other.words.append(text)
+		return true
+	func send(d: PackedByteArray) -> bool:
+		other.datagrams.append(d)
+		return true
+	func rtt() -> float:
+		return 24.0
+	func poll(_now: float) -> void:
+		heard.append_array(words)
+		words.clear()
+		inbox.append_array(datagrams)
+		datagrams.clear()
+		if other != null and other.state != "open" and is_open():
+			state = "failed"
+			why = "the connection failed"
+	func close() -> void:
+		state = "idle"
+
+class _FakePanel extends RefCounted:
+	var given := ""
+	var left := false
+	var shown: Array = []
+	var said := ""
+	func show(title: String, text: String, code: String, ask: String) -> void:
+		shown = [title, text, code, ask]
+		said = ""
+	func say(words: String) -> void:
+		said = words
+	func hide() -> void:
+		shown = []
+
+## a CodeLink whose state the test sets; take() reads real codes
+class _WaitingCodes extends CodeLink:
+	var took: Array[String] = []
+	func invite(_now_ms: float) -> void:
+		state = "gathering"
+	func take(text: String, _now_ms: float) -> String:
+		took.append(text)
+		return "" if text == "right" else "none"
+	func poll(_now_ms: float) -> void:
+		pass
+
+## Play a friend before the room: its page, and what the panel shows while the codes go back and forth
+func friend_page_tests() -> void:
+	var page := FriendScreen.new("Ann", "stun.example.org:19302")
+	var seen := []
+	for i in 3:
+		var p := page.page()
+		seen.append([str(page.act("confirm")), "stun.example.org " in p["help"][1], FriendScreen.PRIVACY in p["help"][1]])
+		page.act("south")
+	if seen != [["invite", true, true], ["reply", true, true], ["name", false, false]] or page.sel != 0 or page.act("escape") != "back" \
+			or page.rows()[2]["value"] != "Ann" or not "same home network" in FriendScreen.new("Ann", "").page()["help"][1]:
+		fail("Play a friend: the page %s" % str(seen))
+		return
+	for invites in [true, false]:
+		var panel := _FakePanel.new()
+		var codes := _WaitingCodes.new("")
+		var ex := CodeExchange.new(invites, "", codes, panel)
+		ex.poll(0.0)
+		if panel.shown[0] != ("One moment" if invites else "I have a code") or (panel.shown[3] == "") != invites:
+			fail("codes: the beginning shows %s" % str(panel.shown))
+			return
+		if invites:
+			codes.state = "offered"
+			codes.code = "CODE"
+			ex.poll(0.0)
+			if panel.shown[2] != "CODE" or panel.shown[3] == "" or not CodeExchange.SITE_NOTE in panel.shown[1]:
+				fail("codes: the invite shows %s" % str(panel.shown))
+				return
+		panel.given = "wrong"
+		ex.poll(0.0)
+		if panel.said != CodeLink.WRONG["none"] or panel.given != "":
+			fail("codes: a wrong paste says \"%s\"" % panel.said)
+			return
+		panel.given = "right"
+		codes.code = "" if invites else "REPLY"
+		codes.state = "answered"
+		ex.poll(0.0)
+		if codes.took != ["wrong", "right"] or panel.shown[0] != ("Connecting" if invites else "Send the reply") or panel.shown[2] != codes.code:
+			fail("codes: after the right paste %s" % str(panel.shown))
+			return
+		codes.state = "failed"
+		ex.poll(0.0)
+		if panel.shown[0] != "No connection" or not "another network" in panel.shown[1]:
+			fail("codes: a failure shows %s" % str(panel.shown))
+			return
+		panel.left = true
+		ex.poll(0.0)
+		if not ex.left:
+			fail("codes: Back is not heard")
+			return
+		# hidden for a question and shown again
+		ex.hide()
+		ex.poll(0.0)
+		if ex.left or panel.shown[0] != "No connection":
+			fail("codes: the panel does not come back")
+			return
+		ex.close()
+		if not panel.shown.is_empty() or codes.state != "idle":
+			fail("codes: Back leaves %s" % codes.state)
+			return
+	print("play a friend: the page and the panel ok")
+
+## a room between two pages without any lobby (CodeRoom): the online room's own page, from the first word to a match,
+## another one, and the end; and what a changed page of the other player could send
+func code_room_tests() -> void:
+	var caps := {"home": 1, "away": 2, "set_home": 0, "set_away": 0, "period_length": 60, "goalie_rebounds": 1}
+	var links := [_FakeCodes.new(), _FakeCodes.new()]
+	links[0].other = links[1]
+	links[1].other = links[0]
+	var rooms := [CodeRoom.new(links[0], true, "Ann", caps), CodeRoom.new(links[1], false, "Bob", {"period_length": 300})]
+	var path := "user://test_code_room.cfg"
+	DirAccess.remove_absolute(path)
+	var pages: Array[OnlineScreen] = []
+	for r in rooms:
+		pages.append(OnlineScreen.new("", r.display_name, r._choice, r))
+		pages[-1].name_path = path
+	var ann := pages[0]
+	var bob := pages[1]
+	if not _online_has(ann, "code room before", ["* Back", "when your friend is back"], ["Try again", "server"]):
+		return
+	var both := func(times := 4) -> Array:
+		var started := [false, false]
+		for i in times:
+			for k in 2:
+				started[k] = pages[k].poll() or started[k]
+		return started
+	both.call()
+	if not _online_has(ann, "code room, who invited", ["Home: Ann - ", "Away: Bob - ", "Connection: Direct", "Delay: 12 ms", "Waiting for Bob to be ready", "  Start the match", "* Leave the room"],
+			["Always use the server", "invite link", "Computer"]) \
+			or not _online_has(bob, "code room, who replied", ["Home: Ann - ", "Away: Bob - ", "* I'm ready", "Delay: 12 ms"], ["Start", "Always use the server", "Computer"]):
+		return
+	if rooms[1].room_choice().get("period_length") != 60.0 or rooms[1].room_name != "Ann's room" or rooms[0].is_leader() == rooms[1].is_leader():
+		fail("code room: the settings are those of who invited: %s" % str(rooms[1].room))
+		return
+	# the other one's team, then Ready, the countdown on both pages and the start
+	_online_select(bob, "my_team")
+	bob.change(1)
+	OS.delay_msec(OnlineScreen.SEND_MS + 10)
+	both.call()
+	var session := 0
+	for match_number in 2:
+		_online_select(bob, "ready")
+		bob.confirm()
+		both.call()
+		if not _online_has(ann, "code room, ready", ["* Start the match"]):
+			return
+		_online_select(ann, "start")
+		ann.confirm()
+		both.call()
+		if not _online_has(bob, "code room, countdown", ["The match starts in 3"]) or not _online_has(ann, "code room, countdown", ["* Cancel the start"]):
+			return
+		if both.call() != [false, false]:
+			fail("code room: a start before the countdown is over")
+			return
+		ann._count_from -= OnlineScreen.COUNTDOWN_MS
+		if both.call(3) != [true, true]:
+			fail("code room: match %d did not start for both" % match_number)
+			return
+		var m := [ann.take_match(), bob.take_match()]
+		if m[0].size() != 5 or m[1].size() != 5 or m[0][1] != m[1][1] or m[0][1] == session or [m[0][2], m[1][2]] != [0, 1] \
+				or str(m[0][3]) != str(m[1][3]) or m[0][4] != [true, true] or m[0][3]["away"] != bob.mine["team"] or m[0][3]["home"] != 1:
+			fail("code room: match %d is not the same for both:\n%s\n%s" % [match_number, str(m[0]).left(600), str(m[1]).left(600)])
+			return
+		session = m[0][1]
+		var nets := []
+		for k in 2:
+			rooms[k].direct_launch = false
+			var net := DirectSession.new(links[k], session, k, m[k][3])
+			net.meet(rooms[k])
+			net.begin(Sim.new(), func(_n): return 40)
+			nets.append(net)
+		if nets[0].names != ["Ann", "Bob"]:
+			fail("code room: the match knows the players as %s" % str(nets[0].names))
+			return
+		var now := 1000.0
+		for f in 240:
+			now += NetClient.TICK_MS
+			for k in 2:
+				rooms[k].poll(now)
+				nets[k].poll(now, 8)
+				nets[k].rollback.advance(func() -> void: nets[k].game.speech.heard.clear())
+		if nets[0].state != "playing" or nets[1].state != "playing" or nets[0].referee.through < 150 or not nets[0].referee.desyncs.is_empty():
+			fail("code room: match %d: %s, %s, %d steps, %s" % [match_number, nets[0].state, nets[1].state, nets[0].referee.through, str(nets[0].referee.desyncs)])
+			return
+		# one leaves the match: the other one's ends too, and both are in the room again
+		nets[1 - match_number].leave()
+		nets[match_number].poll(now + 16.0, 8)
+		if nets[match_number].close_reason != DirectSession.GONE:
+			fail("code room: leaving match %d told the other one \"%s\"" % [match_number, nets[match_number].close_reason])
+			return
+		ann.came_back(2, "", true, false)
+		bob.came_back(3, "Ann has left the match", true, false)
+		both.call()
+		if not _online_has(bob, "code room, after match %d" % match_number, ["* I'm ready", "Ann has left the match."]) or not rooms[0].connected():
+			return
+	# who replied can change only the own seat: not the settings, and it can't start
+	var before := str(rooms[0]._caps_now)
+	for word in [{"op": "set_match_caps", "match_caps": {"nhl95": {}}}, {"op": "start"}, {"op": "start", "match_caps": {}}, {"op": "set_match_caps"},
+			{"op": "set_ready", "ready": "yes", "mod_offer": 7}, {"op": "set_ready", "mod_offer": {"nhl95": "x".repeat(5000)}}, {"op": 5}, {}]:
+		rooms[1].send(word)
+	links[1].say("[1,2]")
+	links[1].say("{\"op\":\"hello\",\"display_name\":[1]}".repeat(2))
+	if both.call() != [false, false] or str(rooms[0]._caps_now) != before or rooms[0].seat(1).ready or rooms[0].seat(1).mod_offer.get("nhl95") is String:
+		fail("code room: who replied changed more than the own seat: %s" % str(rooms[0].room))
+		return
+	# and what the other one could say of the room
+	for word in [{"op": "lobby_update"}, {"op": "lobby_update", "slots": 5, "match_caps": []}, {"op": "lobby_update", "slots": [7, {"slot": {}, "display_name": {}, "ready": 1, "mod_offer": []}, {}, {}],
+			"match_caps": {"nhl95": {"countdown": "x"}}, "session_id": "x"}, {"op": "relay_ticket", "ok": true}, {"op": "welcome", "player_id": "1"}]:
+		links[0].say(JSON.stringify(word))
+		both.call(1)
+		_online_text(bob)
+	if rooms[1].player_id != "2" or not rooms[1].ticket.is_empty() or rooms[1].seated() != 1:
+		fail("code room: a wrong word of the room was taken: %s" % str(rooms[1].room))
+		return
+	# one leaves: over for both, and the page says why
+	rooms[0]._tell("lobby_update")
+	both.call()
+	_online_select(bob, "leave")
+	if not bob.confirm():
+		fail("code room: leaving does not close the page")
+		return
+	both.call()
+	if not _online_has(ann, "code room, left", ["* Back", "Bob left the room. Make a new invite to play again."], ["Try again", "server"]) or not rooms[0].closed():
+		return
+	# (closing the page says the same: a match going on hears that Bob left, not that the connection is bad)
+	var going := DirectSession.new(links[0], 5, 0, OnlineMatch.config(caps))
+	going.poll(0.0)
+	if going.state != "closed" or going.close_reason != DirectSession.GONE:
+		fail("code room: the match of who stays ends with %s" % going.close_reason)
+		return
+	# the connection is lost
+	var more := [_FakeCodes.new(), _FakeCodes.new()]
+	more[0].other = more[1]
+	more[1].other = more[0]
+	var lost := CodeRoom.new(more[0], true, "Ann", caps)
+	var page := OnlineScreen.new("", "Ann", caps, lost)
+	more[1].say("{\"op\":\"hello\",\"display_name\":\"Cee\"}")
+	for i in 3:
+		page.poll()
+	more[1].state = "failed"
+	for i in 3:
+		page.poll()
+	if not _online_has(page, "code room, lost", ["The connection to Cee was lost."], ["Try again"]):
+		return
+	page.close()
+	for l in links + more:
+		l.other = null
+	DirAccess.remove_absolute(path)
+	print("code room: two matches without a lobby, wrong words refused, both ends told")
+
 func online_room_tests() -> void:
 	var caps := {"home": 1, "away": 2, "set_home": 0, "set_away": 0, "period_length": 120,
 		"option_flags": 0x7bff & ~2, "line_auto": true, "speed": 2, "shot_power": 1, "pass_speed": 1,
