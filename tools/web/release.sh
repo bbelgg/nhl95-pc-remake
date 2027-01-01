@@ -9,8 +9,7 @@
 #     --dry-run   prints every step on the server and does none of them
 #     --rollback  the pack and the page of before the last release again (one step back)
 # The page and the pack must have the same GAME_VERSION (net/LobbyClient.gd), else matches fall apart:
-# different ones are always refused. NHL95_WEB_HD is that of tools/web/deploy.sh; without it the HD
-# graphics go along when the build has them.
+# different ones are always refused.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$root/tools/web/site.sh"
@@ -111,13 +110,8 @@ for f in "$pack_info" "$page_info"; do
     refuse "${f#"$root/"} is of another commit than this tree, or of a changed one: build again (or --force)"
   fi
 done
-if [ -z "${NHL95_WEB_HD:-}" ]; then
-  NHL95_WEB_HD=0
-  [ ! -f "$root/build/web/hd/index.json" ] || NHL95_WEB_HD=1
-fi
-export NHL95_WEB_HD
 deploy=("$root/tools/web/deploy.sh")
-echo "release: the page's own checks (NHL95_WEB_HD=$NHL95_WEB_HD)"
+echo "release: the page's own checks"
 if [ -n "$dry" ]; then deploy+=(--dry-run); "${deploy[@]}" --check || refuse "the page can't be published (above)"
 else "${deploy[@]}" --check; fi
 

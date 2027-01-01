@@ -1322,7 +1322,7 @@ func _own_picks() -> void:
 				return
 	# every team's own lines are valid as the editor shows them, and stay so when edited
 	var teams := 0
-	for s in RosterSets.installed().size():
+	for s: int in RosterSets.installed():
 		for t in OnlineMatch.set_database(s, dbs).team_count():
 			var info := OnlineMatch.team_info(s, t, dbs)
 			if not OnlineMatch.lines_valid(FrontLineEditor.tidy_table(info.line_table), info):

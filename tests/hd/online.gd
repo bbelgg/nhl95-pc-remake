@@ -74,8 +74,11 @@ class Tape extends NetSession:
 
 class Slow:
     var state := "ready"
-    var names := "stage5/not-there.bin"
+    var problem := ""
     var mounting := ""
+    func want(_sets):pass
+    func here(_set):return true
+    func files(_set):return "stage5/not-there.bin"
     func mount(_folder,_names):mounting="busy"
 
 func _initialize():
@@ -205,13 +208,12 @@ func run():
         var drawn=[blinks(online[0],2)[0],blinks(again[0],2)[0]]
         check(drawn[0]<=drawn[1]+3,"the finished picture blinks no more than offline: %d, offline %d"%drawn)
     # Files that come too late leave a player with classic graphics, not the others waiting.
-    HdDownload._site=Slow.new()
+    HdDownload.reset(Slow.new())
     HdDownload._wanted=1
     var began=Time.get_ticks_msec()
-    var came=await HdDownload.mount(self,.3)
+    var came=await HdDownload.mount(self,[],.3)
     check(not came and Time.get_ticks_msec()-began<2000,"an online match does not wait for slow files")
-    HdDownload._site=null
-    HdDownload._wanted=-1
+    HdDownload.reset()
     print("HD ONLINE ","FAIL (%d)"%failures if failures else "PASS")
     quit(1 if failures else 0)
 

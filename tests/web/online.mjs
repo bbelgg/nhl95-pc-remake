@@ -30,11 +30,13 @@ lobby.stderr.pipe(lobbyLog);
 const server = await serve({ web, lobby: LOBBY });
 // (a page that is not in front runs on)
 const browser = await browse(out, ['--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows']);
+// a browser that cannot keep the pictures of the HD graphics
+const NO_HD = 'delete window.DecompressionStream;';
 const KEYS = [['ArrowUp', 38], ['ArrowRight', 39], ['ArrowDown', 40], ['ArrowLeft', 37], [' ', 32], ['Shift', 16], ['z', 90], ['x', 88]];
 
 let game;
 try {
-	const classic = await browser.visitor();
+	const classic = await browser.visitor({ before: NO_HD });
 	let hd;
 	const desk = [];
 	if (desktop) {
@@ -45,9 +47,7 @@ try {
 	} else {
 		hd = await browser.visitor();
 		await hd.go(server.url + '?perf');
-		await until(() => hd.peek('typeof nhl95Hd === "object" && nhl95Hd.state !== "checking"'), 20, 'hd.js');
-		await hd.run('nhl95Hd.start()');
-		check(await hd.run('nhl95Hd.state') === 'ready', 'one player downloads HD');
+		await until(() => hd.peek('typeof nhl95Hd === "object" && nhl95Hd.state === "ready" && nhl95Hd.here("core") && nhl95Hd.here("nhl9495")'), 90, 'the HD graphics');
 		await hd.go(server.url + '?perf&online=create&pick=' + PICKS[0]);
 	}
 	const room = await until(() => hd.lines.join('\n').match(/"lobby_id":"([^"]+)"/)?.[1], 60, 'the room');

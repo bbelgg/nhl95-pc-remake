@@ -27,6 +27,15 @@ uniform vec3 iris_color=vec3(.05,.05,.09);
 uniform vec4 look=vec4(0.);   // how he differs from the usual, -2 to 2: wide face, jaw, long chin, wide eyes
 uniform vec4 gaze=vec4(0.);   // open eyes, how much higher the brows are, how they slope outwards, dark brows
 uniform float locks=0.;       // hair below the helmet: 0 short, 1 to the shoulders
+uniform bool own_mask=false; // a goalie's own mask, from a photo: see masks.gd
+uniform sampler2D mask_page : filter_linear_mipmap, repeat_disable;
+uniform bool birdcage=false; // no mask: a helmet with a cage
+uniform vec4 shell_color=vec4(0.);   // of the mask where no photo shows it, or of the helmet. Without one (alpha 0) the team's
+uniform vec4 cage_color=vec4(.80,.85,.92,1.);
+// The picture of a mask (tools/masks.gd has the same numbers): the middle looks ahead and up, as far as AROUND from there at its edge.
+const vec3 MASK_SIZE=vec3(2.8,3.35,3.2);
+const float AHEAD=.5;
+const float AROUND=2.;
 const float LIFT=.26;         // a skater's chin up when he faces the stands, who look down on him
 const vec3 BLACK=vec3(.105,.115,.15);   // the referee's trousers and stripes, as in his still signals
 const float OVER=2.6;   // how far, in rink units towards the ice
@@ -153,6 +162,12 @@ void vertex() {
             float down=clamp((-1.1-v.y)/2.6,0.,1.);
             v.x*=1.+locks*(.95*down*(1.-.35*down)+.05*sin(v.y*5.)*down);
             v.y-=locks*2.0*down*down;
+        }
+        if (birdcage && role==MASK) {
+            // A helmet ends above the ears: the jaw and the neck below it are slimmer.
+            float low=smoothstep(-.5,-2.4,v.y);
+            v.x*=1.-.20*low;
+            v.z*=v.z<0. ? 1.-.38*low : 1.-.05*low;
         }
         float c=cos(state.z), s=sin(state.z);
         v=vec3(v.x*c+v.z*s,v.y,v.z*c-v.x*s); n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
@@ -400,14 +415,33 @@ void fragment() {
             if (role==PAD) light-=.16*smoothstep(.80,1.,abs(sin(p.y*18.8)))*step(.12,p.y);
             light=.12+light*.92;
         } else if (role==MASK) {
-            dye=mix(helmet_color.rgb,secondary_color.rgb,smoothstep(.0,.12,abs(at.x)-1.15-.35*at.y)*step(.3,at.y));
-            dye=mix(dye,trim_color.rgb,smoothstep(-1.75,-1.9,at.y-.25*abs(at.x)));
+            dye=shell_color.a>0. ? shell_color.rgb : helmet_color.rgb;
             light=.10+light*.95;
-            float hole=(1.-smoothstep(.95,1.05,length(vec2(at.x/1.75,(at.y+.55)/1.35))))*step(1.2,at.z);
+            if (own_mask) {
+                vec3 to=normalize((at-vec3(0.,-.35,0.))/MASK_SIZE);
+                to.yz=vec2(to.y*cos(AHEAD)-to.z*sin(AHEAD),to.z*cos(AHEAD)+to.y*sin(AHEAD));
+                vec2 q=vec2(mirrored ? -to.x : to.x,-to.y);
+                vec4 own=texture(mask_page,.5+.5*q/max(length(q),.001)*acos(clamp(to.z,-1.,1.))/AROUND,-.5);
+                dye=mix(dye,own.rgb,own.a);
+            } else if (shell_color.a<=0. && !birdcage) {
+                dye=mix(dye,secondary_color.rgb,smoothstep(.0,.12,abs(at.x)-1.15-.35*at.y)*step(.3,at.y));
+                dye=mix(dye,trim_color.rgb,smoothstep(-1.75,-1.9,at.y-.25*abs(at.x)));
+            }
+            float hole=(1.-smoothstep(.95,1.05,length(own_mask ? vec2(at.x/2.25,(at.y+.50)/1.60) : vec2(at.x/1.75,(at.y+.55)/1.35))))*step(1.2,at.z);
             float bars=min(abs(fract(at.x*1.15+.5)-.5)/1.15,abs(fract((at.y+.1)*1.05+.5)-.5)/1.05);
             float steel=1.-smoothstep(.09,.15,bars);
-            dye=mix(dye,mix(vec3(.10,.09,.12),vec3(.80,.85,.92),steel),hole);
-            light=mix(light,mix(.62,.72,steel),hole);
+            if (birdcage) {
+                // Below the rim of the helmet his hair, and before his face the cage, from ear to ear.
+                float rim=at.y-mix(-.85,.35,smoothstep(-.4,2.4,at.z));
+                float below=1.-smoothstep(-.06,.06,rim);
+                float face_side=smoothstep(.15,.35,at.z);
+                steel=max(steel,(1.-smoothstep(.16,.24,abs(rim+.16)))*face_side);
+                dye=mix(dye,mix(hair_color,mix(skin_color*.80,cage_color.rgb,steel),face_side),below);
+                light=mix(light,mix(light*.9,mix(.50,.74,steel),face_side),below);
+            } else {
+                dye=mix(dye,mix(vec3(.10,.09,.12),cage_color.rgb,steel),hole);
+                light=mix(light,mix(.62,.72,steel),hole);
+            }
         } else if (role==VISOR) {
             // Clear plastic: only its edge and a streak of light are seen.
             if (!visor) discard;

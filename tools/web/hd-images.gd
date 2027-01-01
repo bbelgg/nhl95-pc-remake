@@ -1,6 +1,6 @@
 extends SceneTree
 # The pictures that tools/web/pack-hd.py changes for the pack that players download:
-#   -- logos <logos> <out>
+#   -- logos <logos> <where they go>
 #   -- small <hd_pack> <out>    hd/pack from a new large pack
 # The live 3D men (view/hd/live.gd) cover nearly every painted one, so the painted cels keep their
 # measures (the poses, feet and shadows come from these) but only the few that are seen keep pixels.
@@ -19,7 +19,7 @@ const REFEREE := [649, 690, 699, 700, 701, 702, 706, 707, 708, 709, 710, 713, 71
 
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
-	var ok := a.size() == 3 and (marks(a[1], a[2] + "/logos/") if a[0] == "logos" else men(a[2] + "/stage5/") and shared(a[2]))
+	var ok := a.size() == 3 and (marks(a[1], a[2] + "/") if a[0] == "logos" else men(a[2] + "/stage5/") and shared(a[2]))
 	print("HD IMAGES ", "DONE" if ok else "FAILED")
 	quit(0 if ok else 1)
 

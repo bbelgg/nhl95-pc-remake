@@ -1509,7 +1509,7 @@ func central_registry_transfer_all_sets_tests() -> void:
 	var GF := load("res://autoload/GameFiles.gd")
 	var gf: Node = GF.new()
 	gf.use_data = true
-	for set_index in RosterSets.installed().size():
+	for set_index: int in RosterSets.installed():
 		_rs_wipe_tree(RSTORE_TMP)
 		if not _ctr_install_original():
 			fail("transfer all sets: installation baseline")

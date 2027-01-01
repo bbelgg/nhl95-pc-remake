@@ -445,7 +445,7 @@ func words()->Array:
     elif tally>1:kind+="  ·  %s OF THE NIGHT"%["","","2ND","3RD","4TH","5TH","6TH"][tally] if tally<7 else ""
     return [t,str(men.first_names[p]).to_upper()+" " if p<28 else "",str(men.last_names[p]).to_upper() if p<28 else "",
         str(men.numbers[p]) if p<28 else "",kind,when,"ASSISTS  "+", ".join(helpers) if not helpers.is_empty() else "UNASSISTED",
-        Faces.photo("%s %s"%[men.first_names[p],men.last_names[p]]) if p<28 else null]
+        Faces.photo("%s %s"%[men.first_names[p],men.last_names[p]],men.info) if p<28 else null]
 
 static func soft(x:float)->float:
     x=clampf(x,0.,1.)

@@ -5,6 +5,8 @@ extends RefCounted
 ## pictures. One that is broken is left out, and `problems` says why.
 
 const FORMAT := 1
+const CONTENTS := ["logos", "jerseys", "statistics", "faces", "masks"]
+const CLASSIC := "classic.json"     # optional: small logos for the classic graphics (view/ClassicLogos.gd)
 const DATABASES := ["TEAMS", "KEY", "ATT", "CAREER", "SEASON"]
 const TEAM_RECORD := 0x2e8
 const PALETTE_RECORD := 0x1c0
@@ -15,6 +17,8 @@ const MOST_TEAMS := 64
 static var places := ["res://private/packs/", "user://packs/"]
 static var problems := {}          # folder -> what is wrong with it
 static var _packs = null           # set number -> Pack, in the order of the numbers
+static var removed_file := "user://packs.cfg"
+static var _removed = null         # set number -> {id, name, codes} of packs that the player took away
 
 class Pack extends RefCounted:
 	var id := ""                   # its folder; never changes
@@ -27,6 +31,8 @@ class Pack extends RefCounted:
 	var lineup_intro := false      # the starting lineup before the match in place of the anthem
 	var teams: Array = []          # {code, original, swap}: the last two for a club of the original game
 	var kits := {}                 # code -> {stripe, pads, leather, home, road}
+	var classic := {}              # code -> {ice, box, crest}: pictures; like, swap: an original club's, with other colours
+	var contents := {}             # of CONTENTS -> [so many, of so many], as the pack says: in a browser its pictures come later
 	var dir := ""
 	var codes: Array = []          # as in TEAMS.DB
 	var palettes: Array = []       # the place of each team in RosterSets.palette_files
@@ -44,10 +50,35 @@ static func of(number: int) -> Pack:
 ## The places or what is in them changed.
 static func refresh() -> void:
 	_packs = null
+	_removed = null
+
+## The files of a pack beside its pack.json and its logos
+static func file_names() -> Array:
+	return DATABASES.map(func(n: String) -> String: return n.to_lower() + ".db") + ["homepals.bin", "awaypals.bin", CLASSIC]
+
+## Whose number it was, for the leagues and saved games that are still here when the pack is not
+static func remember(pack: Pack) -> void:
+	var file := ConfigFile.new()
+	file.load(removed_file)
+	for key in ["id", "name", "codes"]:
+		file.set_value(str(pack.number), key, pack.get(key))
+	file.save(removed_file)
+	_removed = null
+
+static func removed() -> Dictionary:
+	if _removed == null:
+		_removed = {}
+		var file := ConfigFile.new()
+		if file.load(removed_file) == OK:
+			for n in file.get_sections():
+				var codes = file.get_value(n, "codes", [])
+				_removed[int(n)] = {"id": str(file.get_value(n, "id", "")), "name": str(file.get_value(n, "name", "")), "codes": codes if codes is Array else []}
+	return _removed
 
 static func _load() -> void:
 	_packs = {}
 	problems = {}
+	PackInstall.recover()
 	var found := {}
 	for place: String in places:
 		if not DirAccess.dir_exists_absolute(place):
@@ -57,7 +88,7 @@ static func _load() -> void:
 			if folder.begins_with(".") or not FileAccess.file_exists(dir + "pack.json"):
 				continue
 			var pack := Pack.new()
-			var wrong := _read(dir, pack)
+			var wrong := read(dir, pack)
 			if wrong == "" and found.has(pack.number):
 				wrong = "" if found[pack.number].id == pack.id else "the set number of another pack"
 			elif wrong == "":
@@ -79,7 +110,7 @@ static func _load() -> void:
 		_packs[n] = pack
 
 ## Fills `pack`; returns what is wrong, "" when nothing is.
-static func _read(dir: String, pack: Pack) -> String:
+static func read(dir: String, pack: Pack) -> String:
 	var json := JSON.new()
 	if json.parse(FileAccess.get_file_as_string(dir + "pack.json")) != OK or not json.data is Dictionary:
 		return "pack.json cannot be read"
@@ -98,6 +129,9 @@ static func _read(dir: String, pack: Pack) -> String:
 	if not pack.id.is_valid_filename() or pack.id != dir.trim_suffix("/").get_file() or pack.name == "" \
 			or not pack.tag.is_valid_identifier():
 		return "no proper ID, name or tag"
+	for words: String in [pack.name, pack.short]:
+		if words.length() > 32 or words != words.strip_escapes():
+			return "a name that is too long"
 	if pack.number < 1 or pack.number > 250 or RosterSets.reserved_id(pack.number, pack.id) != pack.id:
 		return "not its own set number"
 	var sums = info.get("files")
@@ -108,6 +142,13 @@ static func _read(dir: String, pack: Pack) -> String:
 		if not FileAccess.file_exists(dir + file) or sums.get(file) != FileAccess.get_sha256(dir + file):
 			return file + " is missing or damaged"
 		pack.data[n] = FileAccess.get_file_as_bytes(dir + file)
+	var holds = info.get("contents")
+	for kind: String in CONTENTS:
+		var count = holds.get(kind) if holds is Dictionary else null
+		if count is Array and count.size() == 2:
+			var some := [_number(count[0]), _number(count[1])]
+			if some[0] >= 0 and some[0] <= some[1] and some[1] < 10000:
+				pack.contents[kind] = some
 	var own := 0
 	for row in info.get("teams") if info.get("teams") is Array else []:
 		if not row is Dictionary or not row.get("code") is String:
@@ -131,6 +172,11 @@ static func _read(dir: String, pack: Pack) -> String:
 		if not _is_kit(kits[code]):
 			return "the kit of %s" % code
 		pack.kits[code] = kits[code]
+	if FileAccess.file_exists(dir + CLASSIC):
+		if sums.get(CLASSIC) != FileAccess.get_sha256(dir + CLASSIC):
+			return CLASSIC + " is damaged"
+		if not _read_classic(FileAccess.get_file_as_string(dir + CLASSIC), pack):
+			return CLASSIC + " cannot be read"
 	var hash := HashingContext.new()
 	hash.start(HashingContext.HASH_SHA256)
 	for n: String in DATABASES:
@@ -139,13 +185,38 @@ static func _read(dir: String, pack: Pack) -> String:
 	pack.digest = hash.finish().hex_encode().left(16)
 	return ""
 
+## Rows that make no sense are left out: the team has no small logo then, or the one that the game makes.
+static func _read_classic(text: String, pack: Pack) -> bool:
+	var json := JSON.new()
+	if json.parse(text) != OK or not json.data is Dictionary or not json.data.get("teams") is Dictionary:
+		return false
+	for code in json.data.teams:
+		var row = json.data.teams[code]
+		if not row is Dictionary:
+			continue
+		var out := {}
+		for place in ["ice", "box", "crest"]:
+			if row.get(place) is String:
+				out[place] = row[place]
+		var like := _number(row.get("like"))
+		if like >= 0 and like <= 27:
+			out["like"] = like
+			if row.get("swap") is Dictionary:
+				out["swap"] = {}
+				for from in row.swap:
+					var to := _number(row.swap[from])
+					if to >= 0 and to <= 254:
+						out.swap[from] = to
+		pack.classic[code] = out
+	return true
+
 static func _number(v) -> int:
 	return int(v) if (v is int or v is float) and absf(float(v)) < 1e9 else -2
 
 static func _is_kit(kit) -> bool:
 	if not kit is Dictionary:
 		return false
-	var colors: Array = [kit.get("leather")]
+	var colors: Array = [kit.get("leather"), kit.get("gloves", "000000")]
 	for side in ["home", "road"]:
 		if not kit.get(side) is Array or kit[side].size() != 8:
 			return false

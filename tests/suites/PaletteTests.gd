@@ -32,7 +32,8 @@ func _jersey_record(recs: PackedByteArray, idx: int) -> PackedByteArray:
 	return recs.slice(idx * RosterSets.PALETTE_RECORD, (idx + 1) * RosterSets.PALETTE_RECORD)
 
 ## The records of the packs come after those of the original game, which stay as they are: a team's own one as
-## the pack has it, that of a club of the original game from the game files, with the sides changed over
+## the pack has it, that of a club of the original game from the game files, with the sides changed over if the pack
+## says so. A season in which white was worn at home has the original record itself.
 func pack_palette_tests() -> void:
 	var rec := RosterSets.PALETTE_RECORD
 	var gf := RosterSets._game_files()
@@ -50,6 +51,10 @@ func pack_palette_tests() -> void:
 			var team: Dictionary = pack.teams[t]
 			var home: PackedByteArray = pack.data["HOME"].slice(own * rec, (own + 1) * rec)
 			var away: PackedByteArray = pack.data["AWAY"].slice(own * rec, (own + 1) * rec)
+			if team.original >= 0 and not team.swap:
+				if RosterSets.appearance(t, pack.number) != [team.original, team.original]:
+					fail("pack palettes: %s of %s looks like %s, not as in NHL 94-95" % [team.code, pack.id, RosterSets.appearance(t, pack.number)])
+				continue
 			if team.original >= 0:
 				home = ap.slice(team.original * rec, (team.original + 1) * rec)
 				away = hp.slice(team.original * rec, (team.original + 1) * rec)

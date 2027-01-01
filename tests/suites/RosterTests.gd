@@ -831,7 +831,7 @@ func evo_roster_tests() -> void:
 		return
 	# set discoverability: every retained set is an Exhibition/Custom team
 	# source, listed in the shared Set row order.
-	if Array(RosterSets.installed_names()) != ["NHL 94-95 Original", "SM-Liiga 92-93",
+	if Array(RosterSets.installed_names()).slice(0, 5) != ["NHL 94-95 Original", "SM-Liiga 92-93",
 			"SM-Liiga 26-27", "NHL 26-27", "International 26-27"] \
 			or Session.LEAGUE_SETS != ["Custom", "NHL 94-95 Original"]:
 		fail("roster set names")

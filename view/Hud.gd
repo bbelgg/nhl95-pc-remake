@@ -109,8 +109,11 @@ func load_crests(crest_bank: Shpi) -> void:
 	if crest_bank == null or palette == null:
 		return
 	for t in 2:
-		var abbrev := sim.teams[t].abbrev()
-		var shape := crest_bank.find(abbrev.rpad(4))
+		var own := ClassicLogos.crest(sim.teams[t].info, palette.colors)
+		if own[1] != null:
+			crests[t] = ImageTexture.create_from_image(own[1])
+			continue
+		var shape := crest_bank.find(str(own[0]).rpad(4)) if own[0] != "" else null
 		if shape != null and shape.is_image():
 			var remap := palette.table(t, false).duplicate()
 			if remap.size() >= 256:

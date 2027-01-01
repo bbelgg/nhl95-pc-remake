@@ -89,7 +89,8 @@ func sync() -> void:
 		hefts[t] = who.map(func(p): return Live.heft(p))
 	var fine: int = live.scale
 	var pack = stage.pack
-	var wants := [there, fine, stage.palette, pack.worn.duplicate(), pack.identities.duplicate(), pack.jerseys.duplicate(), numbers.duplicate(true), names.duplicate(true), hefts.duplicate(true)]
+	var teams: Array = game.sim.teams.map(func(team): return [team.info.roster_set, team.info.source] if team.info != null else [])
+	var wants := [there, fine, stage.palette, teams, pack.worn.duplicate(), pack.identities.duplicate(), pack.jerseys.duplicate(), numbers.duplicate(true), names.duplicate(true), hefts.duplicate(true)]
 	if wants != seen and fine > 0:
 		seen = wants
 		var tile := Vector2i(SPAN * 2) * fine
@@ -107,8 +108,8 @@ func sync() -> void:
 			ink.set_shader_parameter("shirt_number", numbers[t][k % SEATS] if k % SEATS < numbers[t].size() else 0)
 			ink.set_shader_parameter("build", Live.girth(heft_of(k)))
 			var called: String = names[t][k % SEATS] if k % SEATS < names[t].size() else ""
-			ink.set_shader_parameter("visor", Live.wears_visor(called))
-			Live.Faces.wear(ink, called)
+			ink.set_shader_parameter("visor", Live.wears_visor(called, game.sim.teams[t].info))
+			Live.Faces.wear(ink, called, game.sim.teams[t].info)
 			stage.binder.colors(ink, stage.palette, t, pack.worn[t], pack.identities[t], pack.jerseys[t] == 1)
 			sit(k)
 		now = live.now

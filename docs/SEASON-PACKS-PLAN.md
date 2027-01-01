@@ -3,7 +3,7 @@
 Goal: pick a season, such as NHL 86-87, press one button and play it, with that year's teams, players, ratings,
 colours, divisions and schedule. No spreadsheet, no editing. Everything can be changed afterwards.
 
-Status: **NHL 86-87 can be played**; `tools/season-pack.py` makes it from the command line (step 2 below). Nothing is in the
+Status: **NHL 86-87 and NHL 95-96 can be played**, and [MAKE-A-SEASON.md](MAKE-A-SEASON.md) tells how to make another; `tools/season-pack.py` makes it from the command line (step 2 below). Nothing is in the
 game's menus for making a season yet. The plan builds on [PACKS-PLAN.md](PACKS-PLAN.md) and makes packs of today's [`format` 1](PACKS.md), so it does not wait for
 `format` 2.
 

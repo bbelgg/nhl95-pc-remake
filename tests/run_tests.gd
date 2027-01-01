@@ -58,9 +58,10 @@ const PLAN := [
 	]],
 	["LineEditorTests", ["front_lineedit_tests", "linepreset_tests"]],
 	["RosterTests", ["evo_roster_tests"]],
+	["CutLogoTests", ["cut_logo_tests"]],
 	["RosterSetTests", [
 		"set_lines_tests", "set_announcer_tests", "missing_set_tests", "default_lines_tests", "same_number_tests",
-		"team_ratings_tests", "pack_tests", "missing_pack_tests", "pack_version_tests"
+		"team_ratings_tests", "pack_tests", "pack_logo_tests", "classic_logo_tests", "summary_names_tests", "missing_pack_tests", "pack_version_tests"
 	]],
 	["CentralRegistryTests", [
 		"central_registry_model_tests", "central_registry_edit_tests",
@@ -174,7 +175,7 @@ const PLAN := [
 	]],
 	["PaletteTests", ["pack_palette_tests", "jersey_palette_tests", "jersey_text_tests"]],
 	["AssetAudioTests", ["asset_tests", "opl2_tests"]],
-	["FaceTests", ["face_tests"]],
+	["FaceTests", ["face_tests", "mask_tests", "mask_tool_tests"]],
 	["SimCoreTests", ["layer_boundary_tests", "env_vars_documented"]],
 	["GoldenTests", ["golden_tier_tests", "stats_pages_tests"]],
 	["NetRelayTests", ["relay_tests"]],

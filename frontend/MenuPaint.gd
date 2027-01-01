@@ -181,10 +181,11 @@ func _draw_logo(id: int, set_index: int, on_dark: bool, at: Vector2, k := 1.0) -
 	sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	v.rows_root.add_child(sp)
 
-## The logo of a team, as in the matches (view/hd/wardrobe.gd): its own file in the
-## logos folder, else the original game's. Null when there is neither.
+## The logo of a team, as in the matches (view/hd/wardrobe.gd): its own file in its
+## roster pack or that of the 1994-95 club, else the original game's. Null when there is neither.
 func _logo(id: int, set_index: int, on_dark: bool) -> Texture2D:
-	var path := Crests.find(Wardrobe.pick(id, set_index, 0)[2], on_dark)
+	var worn: Array = Wardrobe.pick(id, set_index, 0)
+	var path := Crests.own(worn[2], worn[0], on_dark)
 	if path != "":
 		if not _logos.has(path):
 			_logos[path] = _fitted(Crests._read(path))
@@ -213,7 +214,7 @@ static func _fitted(img: Image) -> Texture2D:
 ## The logo files changed.
 static func forget_logos() -> void:
 	_logos.clear()
-	Crests._cache.clear()
+	Crests.forget()
 
 ## The logos stand on colour 255 (magenta), which the original screens leave out. Colour 0 is
 ## the black of the logos, not a hole.

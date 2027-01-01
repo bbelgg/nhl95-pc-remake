@@ -280,7 +280,7 @@ Follow individual and team performance throughout matches and seasons.
 The mod supports multiple roster sets, allowing players to experience different hockey eras and competitions.
 
 The game has the original NHL roster data (1994–95), read from your own game files. Other sets are packs that are
-installed separately ([docs/PACKS.md](docs/PACKS.md)). There are four so far, and none of them is in this repository:
+installed separately, under Extras > Roster packs ([docs/PACKS.md](docs/PACKS.md)). There are four so far, and none of them is in this repository:
 
 - NHL 26–27.
 - International 26–27 (seven national teams).
@@ -390,7 +390,7 @@ The mod is a [Godot](https://godotengine.org) project. Open the project folder i
 godot --path .
 ```
 
-Desktop matches use [HD graphics](docs/HD.md) for every team when the art pack is there. Setup makes it, with Godot. The desktop app installs it from a zip file under Extras > HD graphics. Press **G** during a match to switch between HD and classic, or start with `godot --path . -- --classic` to skip loading HD. Missing packs fall back to classic automatically.
+Matches use [HD graphics](docs/HD.md) for every team. Setup makes their pictures, with Godot. Options > Screen & sound > HD graphics turns them on or off. Press **G** during a match to switch between HD and classic, or start with `godot --path . -- --classic` to skip loading HD. Missing packs fall back to classic automatically.
 
 By default the intro is skipped and the modern front menu is used. The original
 intro and the legacy bar menu remain available as opt-ins:
@@ -419,6 +419,7 @@ The gameplay data (`data/exe_data.bin`, `data/tables.json`) and the original gam
 * [docs/ONLINE.md](docs/ONLINE.md) and [docs/P2P.md](docs/P2P.md): online matches through the server and directly.
 * [docs/WEB.md](docs/WEB.md): the browser build and its site. [docs/RELEASE.md](docs/RELEASE.md): how a new version goes there.
 * [docs/HD.md](docs/HD.md): the HD graphics.
+* [docs/MAKE-A-SEASON.md](docs/MAKE-A-SEASON.md): how to make a pack of a real NHL season, step by step.
 * [docs/GET-MORE.md](docs/GET-MORE.md): how to add faces, logos and team colors, with prompts for an AI assistant.
 * [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md): every environment variable (direct match start, screenshots, debug output).
 * Tests: `tools/test.sh` (see [SETUP.md](SETUP.md#running-the-tests)); macOS app: `tools/build-macos.sh`.

@@ -12,7 +12,6 @@ var fe: FrontEnd
 var scr: Screen8
 var ui: Ui
 
-const LOGO_NAMES := 0xc57cc        # off_c57cc: the shape names of the logo banks ("BOS ")
 const PENALTY_NAMES := 0xcd304     # off_cd304: the names of the infractions
 
 func _init(f: FrontEnd = null) -> void:
@@ -51,9 +50,26 @@ func _db_file(n: String) -> PackedByteArray:
 			"ATT": return fe.game.db.att_db
 	return _gfiles().read_raw(n.to_lower() + ".db")
 
-func _team_record(t: int) -> PackedByteArray:
-	var d := _teams_db()
-	return d.slice(t * 0x2e8, (t + 1) * 0x2e8)
+## the database of one side of an exhibition, where the two can be of different roster sets; null else
+func _side_db(side: int) -> Database:
+	if side < 0 or Session.mode != 0 or fe == null or fe.game == null:
+		return null
+	var config = fe.game.get("config")
+	return config.get("db_" + ["home", "away"][side]) if config is Dictionary else null
+
+var _keys := {}                    # a team's record -> the KEY.DB that its players are in, where it is another one
+
+func _team_record(t: int, side := -1) -> PackedByteArray:
+	var db := _side_db(side)
+	var d := db.teams_db if db != null else _teams_db()
+	var rec := d.slice(t * 0x2e8, (t + 1) * 0x2e8)
+	if db != null:
+		_keys[rec] = db.key_db
+	return rec
+
+## the records of the home and the away team
+func _both_records(ids: Array) -> Array:
+	return [_team_record(ids[0], 0), _team_record(ids[1], 1)]
 
 ## the KEY.DB record of a team's roster index (the skater list at +0x4c, the goalies at +0xb0)
 func _player_key(team_rec: PackedByteArray, r: int) -> PackedByteArray:
@@ -61,7 +77,7 @@ func _player_key(team_rec: PackedByteArray, r: int) -> PackedByteArray:
 	if r < 0 or r > 27 or at + 4 > team_rec.size():
 		return PackedByteArray()
 	var k := team_rec.decode_s32(at)
-	var key := _db_file("KEY")
+	var key: PackedByteArray = _keys[team_rec] if _keys.has(team_rec) else _db_file("KEY")
 	if k < 0 or k + 0x34 > key.size():
 		return PackedByteArray()
 	return key.slice(k, k + 0x34)
@@ -122,28 +138,30 @@ func _gfiles() -> Node:
 		_gf = load("res://autoload/GameFiles.gd").new()
 	return _gf
 
-func _logo_index(tid: int, side: int) -> int:
+## whose logo: [the team's place in its roster set, the set]
+func _whose(tid: int, side: int) -> Array:
 	if Session.mode != 0 and Session.league != null:
-		return RosterSets.logo_index_league(Session.league, tid)
+		var from := RosterSets.source_team(Session.league, tid)
+		return [int(from["idx"]), int(from["set"])]
 	if fe != null and fe.game != null:
 		var explicit = fe.game.get("set_home" if side == 0 else "set_away")
 		if explicit != null:
-			return RosterSets.logo_index(tid, int(explicit))
+			return [tid, int(explicit)]
 		var generated: bool = bool(fe.game.evo_home) if side == 0 else bool(fe.game.evo_away)
-		return -1 if generated else RosterSets.logo_index(tid, RosterSets.ORIGINAL)
-	return RosterSets.logo_index(tid, RosterSets.set_of_bytes(_teams_db()))
+		return [-1 if generated else tid, RosterSets.ORIGINAL]
+	return [tid, RosterSets.set_of_bytes(_teams_db())]
 
 func _load(kind: int, home: int, away: int) -> void:
 	_font = fe.fonts.get("indus030", fe.font_main)
 	scr.setfont(_font)
 	_fh = scr.font_height()
 	var logos := fe.bank("ctlogo")
-	for i in 2:
-		var logo_i := _logo_index(int([home, away][i]), i)
-		_logos[i] = logos.find(Exe.str_ptr(LOGO_NAMES + logo_i * 4)) if logos != null and logo_i >= 0 else null
 	var bg := fe.bank("ctbkgd")
 	_bkgd = bg.find("bkgd") if bg != null else null
 	_pal = Screen8.shape_palette(bg.find("!pal")) if bg != null else FrontEnd._grey_palette()
+	for i in 2:
+		var whose := _whose(int([home, away][i]), i)
+		_logos[i] = ClassicLogos.box(whose[0], whose[1], logos, _pal)
 	if kind == 1:
 		_titles = fe.bank("cttitle2")
 	elif kind & 0x1c:
@@ -264,7 +282,7 @@ func boxscore_screen(kind: int, from_period: int, to_period: int) -> int:
 	scr.set_text_colors(0x40, 0)
 	if kind == 1:
 		fe.play_loop("gamesum")
-		r = await _summary_pages(from_period, to_period, Sim.summary_records(data), ids.map(_team_record))
+		r = await _summary_pages(from_period, to_period, Sim.summary_records(data), _both_records(ids))
 	else:
 		r = await league_scores_pages()
 	await fe.leave_screen(100)
@@ -311,7 +329,7 @@ func _read(page: Dictionary) -> void:
 ## the scoring (1) or the penalties (2) of the game up to a period
 func show_summary(kind: int, periods: int) -> void:
 	var data := summary()
-	await _read(summary_page(kind, periods, Sim.summary_records(data), _team_ids(data).map(_team_record)))
+	await _read(summary_page(kind, periods, Sim.summary_records(data), _both_records(_team_ids(data))))
 
 ## one table for the whole game: each period's name with its shots on goal, then its goals (scorer,
 ## his goals of the season, how, assists, time) or penalties
@@ -370,7 +388,7 @@ func _penalty_cells(rec: PackedByteArray, teams: Array) -> Array:
 ## the scratches of the two teams: up to 8 entries of the line table (+0x28), "Injured" for a player
 ## hurt for the game
 func show_scratches() -> void:
-	await _read(scratches_page(_team_ids(summary()).map(_team_record)))
+	await _read(scratches_page(_both_records(_team_ids(summary()))))
 
 func scratches_page(teams: Array) -> Dictionary:
 	var cells := []
@@ -510,7 +528,7 @@ func _shots_on_goal(prds: Array, p: int, teams: Array) -> void:
 func lineups_screen(home: int, away: int) -> int:
 	ui.reset_events()
 	_load(8, home, away)
-	var teams := [_team_record(home), _team_record(away)]
+	var teams := _both_records([home, away])
 	scr.set_text_colors(0x40, 0)
 	fe.play_loop("tonights")
 	var faded := false
@@ -644,7 +662,7 @@ func game_statistics() -> void:
 	var sim: Sim = fe.game.sim if fe.game != null else null
 	var ids := _team_ids(summary())
 	await show_game_statistics([0, 1].map(func(t): return team_values(sim.teams[t] if sim != null else null)),
-		ids.map(func(id): return Database.cstring(_team_record(id), 0x1a, 13)))
+		_both_records(ids).map(func(rec): return Database.cstring(rec, 0x1a, 13)))
 
 ## the same page with values of its own (a league's played game)
 func show_game_statistics(vals: Array, names: Array) -> void:

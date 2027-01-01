@@ -591,6 +591,8 @@ static func saved_looks(m: Node) -> Dictionary:
 	var out := {"jersey_home": m.sim.opt_jersey[0], "jersey_away": m.sim.opt_jersey[1]}
 	for n in LOOKS:
 		out[n] = m.get(n)
+	for side in ["home", "away"]:
+		out["pack_" + side] = RosterPacks.digest(int(out["set_" + side]))
 	return out
 
 ## save_game_dialog (0x85d6c): the name of the saved game (8 letters and digits); an empty one is asked
@@ -613,6 +615,18 @@ func save_game_dialog() -> String:
 
 var _continued := ""           # the name of the saved exhibition being played
 
+## why the roster packs that are here do not do for a saved game, as the lines of a message; [] when they do
+static func pack_problem(opts: Dictionary) -> Array:
+	for side: String in ["home", "away"]:
+		var s := int(opts.get("set_" + side, 0))
+		if RosterSets.is_missed(s):
+			return ["This saved game needs the roster pack %s." % RosterSets.roster_set_name(s), "It has been kept."]
+		# (a game saved before 2027 does not say which version it had)
+		var had := str(opts.get("pack_" + side, ""))
+		if had != "" and RosterSets.is_known(s) and had != RosterPacks.digest(s):
+			return ["This saved game had other players:", "another version of %s." % RosterSets.roster_set_name(s), "It has been kept."]
+	return []
+
 ## A saved exhibition (NAME.NHL) continued. Its file goes only when the game has been played to the
 ## end: who leaves again, or whose browser closes, has it as it was, and saving it once more replaces
 ## it. One that cannot be read is left alone, and the player is told.
@@ -622,10 +636,7 @@ func continue_exhibition(name: String) -> void:
 	var why := SaveGame.problem(data)
 	var opts := {}
 	if why.is_empty() and data.has("opts"):
-		for side: String in ["set_home", "set_away"]:
-			var s := int(data["opts"].get(side, 0))
-			if why.is_empty() and not RosterSets.is_known(s) and RosterSets.reserved_id(s) != "":
-				why = ["This saved game needs the roster pack %s." % RosterSets.roster_set_name(s), "It has been kept."]
+		why = pack_problem(data["opts"])
 	if why.is_empty() and data.has("opts"):
 		opts = {"db_home": RosterSets.exhibition_database(int(data["opts"].get("set_home", 0))),
 			"db_away": RosterSets.exhibition_database(int(data["opts"].get("set_away", 0)))}

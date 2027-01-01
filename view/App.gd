@@ -89,7 +89,7 @@ func _pads_changed() -> void:
 ## front end's screens then see it as the game on the ice), call:CALLBACK (a menu callback run
 ## like run_menu does, without waiting for it), scores:PERIOD (the scores around the league),
 ## type:TEXT (keys and Enter for a text entry), keys:TEXT (the keys only),
-## pick:PATH (what the file window of Extras > HD graphics would answer),
+## pick:PATH (what the file window of Extras > Roster packs would answer),
 ## realkey:NAME[,FRAMES[,REPEATS]] (a real keyboard event like a physical key:
 ## esc|enter|up|down|left|right held FRAMES process frames, 6 by default, with
 ## REPEATS typematic echo events while held), quit
@@ -102,7 +102,7 @@ func _run_script(script: String) -> void:
 				for i in int(arg):
 					await get_tree().process_frame
 			"pick":
-				HdInstall._picked = arg
+				PackInstall._picked = arg
 			"click":
 				var xy := arg.split(",")
 				var ui := front.ui
@@ -286,7 +286,7 @@ func _screen_match() -> void:
 func play_match_async(setup: Dictionary) -> int:
 	_match_done = false
 	_match_result = 0
-	await HdDownload.mount(get_tree())
+	await HdDownload.mount(get_tree(), [setup.get("set_home", 0), setup.get("set_away", 0)])
 	front.show_screen(false)
 	_screen_match()
 	match_node = MATCH_SCENE.instantiate()
@@ -323,19 +323,19 @@ func _announcer_here() -> bool:
 ## returns when the match is over: 1 played to the end, 2 this player left it, 3 it ended before its
 ## end (match_end says why), 4 not begun, the announcer's file is missing
 func play_online_async(relay_url: String, session_id: int, slot: int, config: Dictionary, humans: Array) -> int:
-	return await _play_session_async(func(): return NetSession.new(relay_url, session_id, slot, config), humans)
+	return await _play_session_async(func(): return NetSession.new(relay_url, session_id, slot, config), humans, config)
 
 ## the same between two players on an open DirectLink (docs/P2P.md); seat 0 runs the match
 func play_direct_async(link: DirectLink, session_id: int, seat: int, config: Dictionary, humans: Array) -> int:
-	return await _play_session_async(func(): return DirectSession.new(link, session_id, seat, config), humans)
+	return await _play_session_async(func(): return DirectSession.new(link, session_id, seat, config), humans, config)
 
 ## open: makes the NetSession once this machine is ready to play
-func _play_session_async(open: Callable, humans: Array) -> int:
+func _play_session_async(open: Callable, humans: Array, config: Dictionary) -> int:
 	# the announcer's clip lengths time the match (SpeechClock): a web build waits for the bank
 	if not await _announcer_here():
 		return 4
 	# before the connection: the server starts without a player that is silent for 20 s
-	var hd := await HdDownload.mount(get_tree(), 6.0)
+	var hd := await HdDownload.mount(get_tree(), [config.get("set_home", 0), config.get("set_away", 0)], HdDownload.WAIT)
 	var net: NetSession = open.call()
 	net.humans = humans
 	if lobby != null:

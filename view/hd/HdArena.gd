@@ -6,6 +6,8 @@ extends RefCounted
 const FAN_COUNT := 135
 const BENCH_SIZE := 8
 const COUNT := FAN_COUNT + 2 * BENCH_SIZE
+const NEAR := Vector2(1920, 384)       # tools/rink-glass.gd
+const NEAR_END := 2954.0               # its last row on the rink picture, whatever its height
 
 var arena: Texture2D
 var glass: Texture2D
@@ -32,7 +34,9 @@ static func open(home: int, away: int, hj: int, aj: int) -> HdArena:
 		return null
 	var bowl := HdArena.new()
 	bowl.arena = HdAssets.texture(HdAssets.root + "/art/rink.png")
-	bowl.glass = _texture("near", Vector2(1920, 224))
+	bowl.glass = _texture("near", NEAR)
+	if bowl.glass == null:              # a large pack of before 2027 has the lower one
+		bowl.glass = _texture("near", Vector2(1920, 224))
 	bowl.far_glass = _texture("far", Vector2(1920, 608))
 	if not bowl.arena or not bowl.glass or not bowl.far_glass:
 		return null

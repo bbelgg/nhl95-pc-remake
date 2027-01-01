@@ -10,6 +10,7 @@ const Studio := preload("res://view/hd/studio.gd")
 const Scene := preload("res://view/DrawnScene.gd")
 const CAST := preload("res://view/hd/cast.gdshader")
 const Faces := preload("res://view/hd/faces.gd")
+const Masks := preload("res://view/hd/masks.gd")
 const FALLS := [Vector2(.62, -.20), Vector2(-.56, .16)]     # where a man's shadow goes for each unit of height
 const MODEL := HdAssets.PLAYERS
 const PARTS := 18
@@ -901,20 +902,24 @@ func dress(game, stage, scene: Scene, j: int, m: Man, flip: bool, ink: ShaderMat
 # Who he is: what he wears and how big he is go by it.
 func meet(game, scene: Scene, j: int, m: Man, ink: ShaderMaterial) -> void:
 	var called := name_of(game, scene, j)
-	if m.named == called:
+	var side: int = Scene.team_of(j)
+	var team = game.sim.teams[side].info if side >= 0 and side < game.sim.teams.size() else null
+	var who: String = "%d %d %s" % [team.roster_set, team.source, called] if team != null else called
+	if m.named == who:
 		return
-	m.named = called
-	m.visor = wears_visor(called)
+	m.named = who
+	m.visor = wears_visor(called, team)
 	m.single = .8
 	m.swing = 1.0
 	m.wide = 0.0
 	ink.set_shader_parameter("visor", m.visor)
-	Faces.wear(ink, called)
+	Faces.wear(ink, called, team)
+	if scene.entities[j].line_slot == 0:
+		Masks.wear(ink, called, team)
 	var player: Database.Player = null
-	var side: int = Scene.team_of(j)
-	if side >= 0 and side < game.sim.teams.size() and game.sim.teams[side].info != null:
+	if team != null:
 		var at: int = Scene.roster_of(scene.entities[j], game.sim.teams[side])
-		player = game.sim.teams[side].info.player(at) if at >= 0 else null
+		player = team.player(at) if at >= 0 else null
 	if player != null and not player.goalie:
 		var ways := habits_of(called, player.position == "D", player.ratings[2])
 		m.single = ways[0]
@@ -956,8 +961,8 @@ static func habits_of(called: String, defends: bool, quick: int) -> Array:
 		(-.06 if defends else .06) + (own[3] / 255.0 - .5) * .24]
 
 # Seven men of ten do, but nobody whose own face it would cover. It goes by the name, so nobody changes it between shifts, periods or matches.
-static func wears_visor(called: String) -> bool:
-	return not Faces.has(called) and called.to_lower().md5_buffer()[0] < 179
+static func wears_visor(called: String, team = null) -> bool:
+	return not Faces.has(called, team) and called.to_lower().md5_buffer()[0] < 179
 
 static func toward(a: float, b: float, gone: float, lag: float) -> float:
 	return b + (a - b) * exp(-gone / lag)

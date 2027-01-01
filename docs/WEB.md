@@ -46,9 +46,9 @@ Content-Security-Policy forbids it, although it works locally. `tools/check.sh` 
 
 ## HD graphics
 
-`tools/build-web.sh` adds the HD pack as `hd/`, and the menu offers it under Extras. See [HD graphics](HD.md). `tools/web/deploy.sh` leaves it out unless `NHL95_WEB_HD=1`. The same pack is there once more as `hd/nhl95-hd.zip`, for the desktop game. Before the first deployment with it, run `tools/web/install-site.sh` for the `/hd/` rules, and make room for 20 MB in each of the three kept releases.
+`tools/build-web.sh` adds their pictures as `hd/`, and the page fetches them by itself while the menu is there. See [HD graphics](HD.md#in-the-browser). `tools/web/deploy.sh` sends them along; `NHL95_WEB_HD=0` is for a site without them. Before the first deployment with them, run `tools/web/install-site.sh` for the `/hd/` rules, and make room for 20 MB in each of the three kept releases.
 
-`tools/web/deploy.sh` stops when the site offers the HD graphics and `NHL95_WEB_HD` is not set, so that nobody loses them by mistake. A file that did not change keeps its time on the server, and browsers do not fetch it again.
+A file that did not change keeps its time on the server, and browsers do not fetch it again.
 
 ## How smoothly it runs
 
@@ -111,7 +111,8 @@ They need the local build, Chrome and Node. `online.mjs` and `direct.mjs` also n
 node tests/web/page.mjs      # the page's words, closing, one tab at a time
 node tests/web/gate.mjs      # who gets in and who does not, by the rules in nhl95-web.nginx
 tests/web/site.sh            # the scripts find their settings; nothing is sent
-node tests/web/hd.mjs        # the HD download, also when it gets stuck
+node tests/web/hd.mjs        # the pictures of the HD graphics, also when they get stuck
+node tests/web/packs.mjs     # a roster pack: installed, kept, replaced, removed
 node tests/web/online.mjs    # two pages in one match (desktop: one of them the desktop game)
 node tests/web/online.mjs cut  # a connection cut for five seconds, and leaving with Esc
 node tests/web/direct.mjs    # direct links and matches

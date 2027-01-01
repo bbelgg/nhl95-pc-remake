@@ -49,11 +49,14 @@ else skip "pwsh is not installed: the .ps1 files were not read"; fi
 # The site's Content-Security-Policy forbids eval: such a call works on this computer and not there.
 if files '*.gd' | xargs -0 grep -nE '^[^#]*JavaScriptBridge\.eval\('; then said 1 "no JavaScriptBridge.eval"; else said 0 "no JavaScriptBridge.eval"; fi
 
+# The browser's engine is built without the deprecated functions (docs/WEB.md): a script with one does not load there.
+if files '*.gd' ':!tests/*' ':!tools/*' | xargs -0 grep -nE '^[^#]*(\bColor8\(|\bImage\.create\()'; then said 1 "no deprecated functions, which the browser lacks"; else said 0 "no deprecated functions, which the browser lacks"; fi
+
 # Paths of somebody's own computer say nothing to others.
 if files '*' ':!tools/check.sh' | xargs -0 grep -nIE '/Users/[A-Za-z]|/Volumes/[A-Za-z]|/home/[a-z]+/src' 2>/dev/null; then said 1 "no paths of one computer"; else said 0 "no paths of one computer"; fi
 
 # What the graphics need of the original game comes from each player's own files (tools/web/hd-originals.gd).
-if files 'hd/pack/*' | tr '\0' '\n' | grep -E '/baked/(3-0|14-1)-[0-9]|/(logos|faces)/'; then said 1 "hd/pack holds only our own pictures"; else said 0 "hd/pack holds only our own pictures"; fi
+if files 'hd/pack/*' | tr '\0' '\n' | grep -E '/baked/(3-0|14-1)-[0-9]|/(logos|faces|masks)/'; then said 1 "hd/pack holds only our own pictures"; else said 0 "hd/pack holds only our own pictures"; fi
 
 tools/web/version.sh state >/dev/null; said $? "GAME_VERSION can be read for the builds"
 
@@ -62,6 +65,9 @@ said "${PIPESTATUS[0]}" "the invite gate (node tests/web/gate.mjs)"
 
 tests/web/site.sh | grep -v '^ok '
 said "${PIPESTATUS[0]}" "the site's settings (tests/web/site.sh)"
+
+python3 tests/tools/pack_tools.py 2>&1 | grep -v '^\.*$\|^-*$\|^Ran\|^OK'
+said "${PIPESTATUS[0]}" "the tools for roster packs (python3 tests/tools/pack_tools.py)"
 
 [ "$bad" -eq 0 ] && echo "CHECKS PASS" || echo "CHECKS FAIL"
 exit "$bad"

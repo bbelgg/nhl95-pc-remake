@@ -127,7 +127,7 @@ Nobody's running match is cut off, but players who have the page open must reloa
 ```bash
 tools/build-web.sh                         # with the engine of tools/build-engine.sh (WebRTC)
 HOST_PACK=<the live pack> node tests/web/online.mjs
-NHL95_WEB_HD=1 tools/web/deploy.sh         # without NHL95_WEB_HD=1 the HD download disappears
+tools/web/deploy.sh
 ```
 
 To undo, point `current` back at the release before ([WEB.md](WEB.md)); the script keeps three.

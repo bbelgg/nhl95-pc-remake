@@ -10,8 +10,8 @@
 - Never run builds with unbounded parallelism (`make -j`/`cmake --build -j` without a number): it has exhausted memory on the development Mac. `tools/build-opl2-macos.sh` uses `JOBS` (default 4).
 - Preserve original game files.
 - Use `tmp/` for temporary files instead of `/tmp/`.
-- Test efficiently: run relevant targeted tests first (if supported), then the full test suite at most once per implementation.
-- Repeat full-suite runs only when investigating a relevant failure or verifying a corrective change; don't rerun for unexplained intermittent failures without a specific reason.
+- Test what the change touches, not everything: the suites or single tests that name the changed files, classes or settings (`grep -l <name> tests/suites/*.gd`), plus `tools/check.sh` (seconds). Independent suites can run side by side, two or three at a time, each with its own `TEST_LOG`; not two that open network ports. For a change that is only seen, take pictures of it in the game instead.
+- The full suite (`tools/test.sh`, about 6 minutes) is for a release, and for a change that reaches into the match itself (`sim/`), saved games or the online play. Run it once, at the end, in the background. Don't rerun it for unexplained intermittent failures without a specific reason.
 - In your final report, list exact test commands and distinguish passed, failed, skipped, and unrun tests. Never silently classify failures as pre-existing.
 - Keep `CHANGELOG.md` up to date: a change that players notice (a main feature or a bug fix) gets its entry in the same piece of work and the same commit, without being asked. Skip refactoring, tests, tools, documentation and small touch-ups.
   - Part 1, "Changes to the original game": anything that makes the game work differently from the 1994 original, such as match rules, player behaviour or a fixed bug of the original. Say what the original does and what happens now. If a match rule changed, correct the sentence there that says how many have.

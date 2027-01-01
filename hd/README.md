@@ -7,7 +7,7 @@ What the HD graphics are made of, in a form that a checkout can use. [docs/HD.md
 | `pack/live/` | The 3D players with all their poses | `tools/live/model.py`, from `players/poses.tar.xz` |
 | `pack/art/`, `pack/materials/` | Ice, goals, crowd, jersey cloth, leather | An image generator; the lines of the rink are drawn by code |
 | `pack/official.webp`, `pack/stage5/` | The referee and the few painted men still seen | Rendered from our own Blender model |
-| `pack/baked/*.json`, `pack/shortstick/`, `pack/bowl/` | Measures: where feet, sticks and seats are; the glass | Our own tools |
+| `pack/baked/*.json`, `pack/shortstick/`, `pack/bowl/` | Measures: where feet, sticks and seats are; the glass | Our own tools, the near glass `tools/rink-glass.gd` |
 | `pack/baked/shared-0.webp` | Rings, star, puck and nets. The other places on the sheet are empty | Drawn by code |
 | `pack/src/inventory.json` | Which picture belongs to which movement, with the original game's own order and times of them | Read from the original game |
 | `players/poses.tar.xz` | Every pose, as Blender gave them | `tools/live/poses.py` |

@@ -10,8 +10,8 @@ state="$("$root/tools/web/version.sh" state)"
 out="$root/build/server"
 mkdir -p "$out"
 rm -f "$out/nhl95.pck" "$out/nhl95.version.json"
-for private in private/logos private/faces; do
-  [ ! -d "$root/$private" ] || touch "$root/$private/.gdignore"
+for private in "$root"/private/{logos,faces} "$root"/private/packs/*/{logos,faces}; do
+  [ ! -d "$private" ] || touch "$private/.gdignore"
 done
 "$godot" --headless --path "$root" --import >/dev/null 2>&1 || true
 "$godot" --headless --path "$root" --export-pack Server "$out/nhl95.pck"

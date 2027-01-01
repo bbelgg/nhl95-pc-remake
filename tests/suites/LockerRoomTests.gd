@@ -2,32 +2,28 @@ extends "res://tests/TestSuite.gd"
 ## LockerRoomTests: the front menu's hub, matchup, Options, lists and line editor (frontend/LockerRoom.gd)
 ## and what LockerView paints of them.
 
-const ROOM_PAGES := ["hub", "match", "season", "load", "options", "extras", "hd", "hd_offer"]
+const ROOM_PAGES := ["hub", "match", "season", "load", "options", "extras", "packs"]
 
-## the page's side of the HD download (tools/web/hd.js)
+const SafeFile := preload("res://loaders/SafeFile.gd")
+
+## the page's side of the HD graphics (tools/web/hd.js): nothing is here until a test says so
 class _RoomSite extends RefCounted:
-	var state := "none"
+	var state := "ready"
 	var problem := ""
-	var have := 0.0
-	var total := 137.0e6
-	var names := ""
 	var mounting := ""
-	var asked := []
-	var zip := 135.0e6
-	var saved := 0
-	var update := 0.0
-	var starts := 0
-	func save() -> void: saved += 1
-	func start() -> void:
-		state = "loading"
-		starts += 1
-	func mount(_folder: String, files: String) -> void:
-		asked.append(files)
+	var wants := []                # the sets it was told to fetch, each time
+	var come := []                 # those that are here
+	var done := 0                  # of the shared one, in percent
+	var mounted := []
+	func want(sets: String) -> void: wants.append(sets.split("\n", false))
+	func here(set_name: String) -> bool: return set_name in come
+	func percent(_set: String) -> int: return done
+	func files(set_name: String) -> String:
+		return {"core": "stage5/none.bin\nlive/none.bin", "nhl9495": "faces/none.webp",
+			"here/logos": "packs/here/logos/none.webp", "here/faces": "packs/here/faces/none.webp"}.get(set_name, "")
+	func mount(_folder: String, names: String) -> void:
+		mounted.append(names.split("\n"))
 		mounting = "busy"
-	func pause() -> void: state = "partial"
-	func remove() -> void:
-		state = "none"
-		have = 0
 
 ## a MenuSheet without a tree, to paint a page on and look at it
 class Paper extends RefCounted:
@@ -156,9 +152,8 @@ func locker_room_tests() -> void:
 	_room_texts()
 	_room_controllers()
 	await _room_hd()
-	await _room_hd_offer()
-	await _room_hd_renewal()
-	await _room_hd_install()
+	await _room_hd_sets()
+	await _room_packs()
 	_room_logos()
 	await _room_paint()
 	Session.option_flags = flags
@@ -180,7 +175,6 @@ func _room_sets() -> void:
 		_room_done(fm)
 		return
 	var room := fm.locker
-	var n := RosterSets.installed().size()
 	await _press(fm, "confirm next")
 	if Session.exhibition_sets != [0, 0]:
 		fail("the page keys change a set away from the teams")
@@ -201,7 +195,7 @@ func _room_sets() -> void:
 	if room.team_name(0) != second:
 		fail("the second set forgot %s for %s" % [second, room.team_name(0)])
 	await room.click({"a": "set_west", "b": 1})
-	if Session.exhibition_sets != [1, n - 1] or room.sel != 1:
+	if Session.exhibition_sets != [1, RosterSets.installed()[-1]] or room.sel != 1:
 		fail("the arrow on the away card: %s" % [Session.exhibition_sets])
 	Session.set_exhibition_set(0, 0)
 	Session.set_exhibition_set(1, 0)
@@ -260,133 +254,145 @@ func _room_routes() -> void:
 	_room_done(fm)
 	print("locker room: the promised routes ok")
 
-## the HD download: only in a browser whose site has it, and each state has its way on
+## HD graphics: one switch among the settings of the screen, which tells how far a browser's pictures are
 func _room_hd() -> void:
 	var fm := _room()
 	var room := fm.locker
-	var label := func(): return room.current().get("label", "")
 	room.go("extras")
-	if room.rows()[0]["act"] != "hd":
-		fail("the desktop has no HD graphics under Extras")
-	room.go("hd")
-	if room.rows().any(func(r): return r["act"] in ["hd_start", "hd_zip"]):
-		fail("the browser's download is offered on the desktop")
-	room.go("extras")
+	if room.rows().any(func(r): return str(r["act"]).begins_with("hd")):
+		fail("Extras still has the HD graphics: %s" % [room.rows()])
+	room.back()
+	room.go("options")
+	room.tab = LockerRoom.TABS.find_custom(func(t): return t[0] == LockerRoom.SCREEN)
+	room.sel = room.rows().size() - 1
 	var site := _RoomSite.new()
-	HdDownload._site = site
-	HdDownload._wanted = 1
-	if room.rows()[0]["act"] != "hd":
-		fail("the HD download is not under Extras")
-	await _press(fm, "confirm")
-	room.hd_moved()
-	if room.page != "hd" or label.call() != "Download" or room.current()["value"] != "137 MB":
-		fail("the download does not start with its size: %s" % [room.current()])
-	await _press(fm, "confirm")
-	if site.state != "loading" or not room.hd_moved() or label.call() != "Pause":
-		fail("confirm does not start the download: %s" % [room.current()])
-	site.have = 68.5e6
-	if not room.hd_moved() or room.current()["value"] != "50 %":
-		fail("the download does not show how far it is: %s" % [room.current()])
+	DirAccess.remove_absolute(HdDownload.SETTINGS)
+	HdDownload.reset(site)
+	if room.current()["act"] != "hd_on" or room.current()["value"] != "On" or "0 %" not in room.current()["help"]:
+		fail("a new player's HD graphics are not on and on their way: %s" % [room.current()])
+	site.done = 50
+	if not room.hd_moved() or "50 %" not in room.current()["help"]:
+		fail("the switch does not show how far the pictures are: %s" % [room.current()])
 	room.rows()
 	if room.hd_moved():
-		fail("the HD page is painted again without a change")
-	await _press(fm, "confirm")
-	if site.state != "partial" or label.call() != "Continue":
-		fail("the download does not pause: %s" % [room.current()])
-	site.problem = "space"
-	if "room" not in room.current()["help"]:
-		fail("a full disk is not told: %s" % [room.current()])
+		fail("the switch is painted again without a change")
+	for why in [["network", "by itself"], ["space", "no room"]]:
+		site.problem = why[0]
+		if not room.hd_moved() or why[1] not in room.current()["help"]:
+			fail("the switch does not tell of %s: %s" % [why[0], room.current()])
 	site.problem = ""
-	site.state = "ready"
-	room.clamp_sel()
+	site.done = 100
+	if "%" in room.current()["help"]:
+		fail("the switch speaks of a download that is done: %s" % [room.current()])
 	await _press(fm, "west")
+	HdDownload._wanted = -1        # as on the next visit
 	if HdDownload.wanted() or room.current()["value"] != "Off":
-		fail("HD graphics cannot be turned off")
-	await _press(fm, "confirm south confirm confirm")
-	if not HdDownload.wanted() or site.state != "ready":
-		fail("the first answer removes the download")
-	await _press(fm, "confirm south confirm")
-	if site.state != "none" or label.call() != "Download":
-		fail("the download is not removed: %s" % [room.current()])
-	site.state = "unsupported"
-	room.clamp_sel()
+		fail("the HD graphics cannot be turned off for good")
 	await _press(fm, "confirm")
-	if site.saved != 1 or room.current()["value"] != "135 MB":
-		fail("a browser that cannot show HD does not hand out the zip: %s" % [room.current()])
-	site.zip = 0.0
-	room.clamp_sel()
-	await _press(fm, "confirm escape")
-	if room.page != "extras":
-		fail("the way back from an unsupported browser is closed")
-	HdDownload._site = null
-	HdDownload._wanted = -1
+	if not HdDownload.wanted() or room.current()["value"] != "On":
+		fail("the HD graphics cannot be turned on again")
+	# a copy of the game without the pictures
+	site.state = "absent"
+	var root := HdAssets.root
+	HdAssets.root = ProjectSettings.globalize_path("user://no-hd")
+	if room.rows()[-1]["enabled"] or room.rows()[-1]["value"] != "Off" or "without" not in room.rows()[-1]["help"]:
+		fail("the switch without any pictures: %s" % [room.rows()[-1]])
+	HdAssets.root = root
+	HdDownload.reset()
 	DirAccess.remove_absolute(HdDownload.SETTINGS)
 	_room_done(fm)
-	print("locker room: the HD download ok")
+	print("locker room: the switch of the HD graphics ok")
 
-## a new player is told about the HD download once, on a free hub, and where to find it later
-func _room_hd_offer() -> void:
-	DirAccess.remove_absolute(HdDownload.SETTINGS)
-	HdDownload._offered = -1
-	HdDownload._wanted = -1
-	var fm := _room()
-	var room := fm.locker
-	if room.offer_hd():
-		fail("the desktop is offered the browser's download")
+## a browser fetches the shared pictures by itself, and those of a roster pack when somebody picks it
+func _room_hd_sets() -> void:
+	async_ok = true                # it waits for real frames
+	async_deadline = Time.get_ticks_msec() + 30000
+	var packs := RosterPacks.all()
+	RosterPacks._packs = packs.duplicate()
+	var made := func(id: String, tag: String, number: int, also := "", dir := "res://packs/") -> RosterPacks.Pack:
+		var pack := RosterPacks.Pack.new()
+		pack.id = id
+		pack.tag = tag
+		pack.logos_also = also
+		pack.dir = dir + id + "/"
+		RosterPacks._packs[number] = pack
+		return pack
+	var here: RosterPacks.Pack = made.call("here", "HERE", 90)
+	made.call("lender", "LEND", 91)
+	made.call("borrower", "BORR", 92, "LEND")
+	made.call("own", "OWN", 93, "", "user://packs/")
 	var site := _RoomSite.new()
-	HdDownload._site = site
-	for state in ["checking", "absent", "partial", "loading", "ready"]:
-		site.state = state
-		if room.offer_hd():
-			fail("the HD download is offered when it is %s" % state)
-	site.state = "none"
-	await _press(fm, "south south south south south south confirm")
-	if room.offer_hd():
-		fail("the HD download is offered over another page")
-	await _press(fm, "escape north north north north north north")
-	if not room.offer_hd() or room.page != "hd_offer" or room.current()["value"] != "137 MB":
-		fail("a new player is not offered the HD download: %s" % [room.current()])
-	var told := " ".join(room.hd_offer_text().map(func(t): return t[1]))
-	if "137 MB" not in told or LockerRoom.HD_PLACE not in told or "%" in told:
-		fail("the offer does not tell the size and the place: %s" % told)
-	await _press(fm, "start")
-	if not fm.did.is_empty() or room.page != "hd_offer":
-		fail("the offer is passed without an answer")
-	# not now, by the row and by the way back: nothing is downloaded, the place is told, never again
-	for how in ["south confirm", "escape"]:
-		if room.page != "hd_offer":
-			HdDownload._offered = 0
-			room.offer_hd()
-		await _press(fm, how)
-		if site.state != "none" or room.page != "hub" or LockerRoom.HD_PLACE not in room.note or not room.ask.is_empty():
-			fail("not now (%s): %s, %s, %s" % [how, site.state, room.page, room.note])
-	HdDownload.choose(false)
-	HdDownload._offered = -1       # as on the next visit
-	HdDownload._wanted = -1
-	if room.offer_hd() or HdDownload.wanted():
-		fail("the next visit forgets an answer")
-	await _press(fm, "south")
-	if room.note != "" or room.note_head != "":
-		fail("the note about the HD download stays")
-	# yes: it starts, and the hub is there to play
-	HdDownload._offered = 0
-	room.offer_hd()
-	await _press(fm, "confirm")
-	if site.state != "loading" or room.page != "hub" or LockerRoom.HD_PLACE not in room.note:
-		fail("the offer does not start the download: %s, %s" % [site.state, room.page])
-	# who found the page alone, or removes the download, is not asked
-	HdDownload._offered = 0
-	HdDownload.remove()
-	if room.offer_hd():
-		fail("a player who removed the download is offered it again")
-	HdDownload._site = null
-	HdDownload._offered = -1
-	HdDownload._wanted = -1
-	DirAccess.remove_absolute(HdDownload.SETTINGS)
-	_room_done(fm)
-	print("locker room: the offer of the HD download ok")
+	HdDownload.reset(site)
+	HdDownload._wanted = 1
+	HdDownload.arrived()
+	HdDownload.arrived()
+	if site.wants != [PackedStringArray(["core", "nhl9495"])]:
+		fail("a new visitor's browser is told to fetch %s" % [site.wants])
+	# a menu that stays on a team picks its pack; a player's own pack has its pictures
+	const Crests := preload("res://view/hd/crests.gd")
+	Crests.find("LEND-AAA", true)
+	OS.delay_msec(150)
+	Crests.find("OWN-AAA", true)
+	HdDownload.arrived()
+	HdDownload.linger = 0
+	HdDownload.arrived()
+	if site.wants.size() != 1:
+		fail("a pack that the player only went past is fetched: %s" % [site.wants])
+	Crests.find("HERE-AAA", true)
+	Crests.find("OWN-AAA", true)
+	HdDownload.arrived()
+	if site.wants[-1] != PackedStringArray(["here/logos", "core", "nhl9495", "here/faces"]):
+		fail("a picked pack is not fetched: %s" % [site.wants])
+	Crests.find("BORR-AAA", true)
+	HdDownload.arrived()
+	if site.wants[-1].slice(0, 3) != PackedStringArray(["here/logos", "borrower/logos", "lender/logos"]):
+		fail("the pack whose logos another one wears is not fetched: %s" % [site.wants[-1]])
+	# with HD off only the logos for the menus
+	HdDownload._wanted = 0
+	HdDownload.arrived()
+	if site.wants[-1] != PackedStringArray(["here/logos", "borrower/logos", "lender/logos"]):
+		fail("with the HD graphics off the browser fetches %s" % [site.wants[-1]])
+	if await HdDownload.mount(runner, [90]):
+		fail("a match is in HD although it is off")
+	HdDownload.reset(site)
+	HdDownload._wanted = 1
+	HdDownload.need(here)
+	# the menus get the logos and the man in the jersey, each once, and hear of it
+	site.come = ["here/logos", "core"]
+	var came := []
+	for step in 6:
+		came.append(HdDownload.arrived())
+		if site.mounting == "busy" and step % 2 == 1:
+			site.mounting = "done"
+	if came.count(true) != 2 or site.mounted != [PackedStringArray(["packs/here/logos/none.webp"]), PackedStringArray(["live/none.bin"])] or not HdDownload.menu_here():
+		fail("the menus' pictures: %s %s" % [came, site.mounted])
+	# a match waits a moment for what is missing, then goes without it
+	site.mounted.clear()
+	site.come = ["core"]
+	var began := Time.get_ticks_msec()
+	var slow := [null]
+	var run := func() -> void: slow[0] = await HdDownload.mount(runner, [90], 5.0)
+	run.call()
+	while site.mounted.is_empty() and Time.get_ticks_msec() - began < 1000:
+		await runner.process_frame
+		if Time.get_ticks_msec() - began > 200:
+			site.problem = "network"
+	site.mounting = "done"
+	while slow[0] == null:
+		await runner.process_frame
+	if slow[0] != true or site.mounted != [PackedStringArray(["stage5/none.bin", "live/none.bin"])] or Time.get_ticks_msec() - began > 3000:
+		fail("a match without a pack's faces: %s %s" % [slow, site.mounted])
+	site.problem = ""
+	site.come = ["here/logos", "here/faces", "nhl9495"]
+	began = Time.get_ticks_msec()
+	if await HdDownload.mount(runner, [90], 0.3) or Time.get_ticks_msec() - began > 2000:
+		fail("a match without the shared pictures does not start in classic graphics at once")
+	HdDownload.reset()
+	RosterPacks._packs = packs
+	async_ok = false
+	print("locker room: the pictures of the HD graphics come by themselves ok")
 
-func _hd_zip(path: String, files: Dictionary) -> void:
+func _zip(path: String, files: Dictionary) -> void:
 	var zip := ZIPPacker.new()
 	zip.open(path)
 	for name in files:
@@ -395,84 +401,186 @@ func _hd_zip(path: String, files: Dictionary) -> void:
 		zip.close_file()
 	zip.close()
 
-## the desktop installs the zip or its folder, and a bad one leaves the pack that is there
-func _room_hd_install() -> void:
+func _sha256(data: PackedByteArray) -> String:
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(data)
+	return hash.finish().hex_encode()
+
+## roster packs: installed from a zip, replaced by a newer one, removed again; a bad one harms nothing
+func _room_packs() -> void:
 	async_ok = true                # it waits for real frames
-	async_deadline = Time.get_ticks_msec() + 30000
-	var picture := "a picture".to_utf8_buffer()
-	var digest := "a picture".sha256_text()
-	var pack := JSON.stringify({"version": 2, "stamp": "s", "files": {"art/a.png": digest, "players.bin": "x"}}).to_utf8_buffer()
-	var stage := JSON.stringify({"version": 2, "base": "s", "files": {"b.bin": digest}}).to_utf8_buffer()
-	var players := JSON.stringify({"version": HdAssets.PLAYERS, "base": "s", "files": {"live.bin": digest}}).to_utf8_buffer()
-	var good := {"hd_pack/manifest.json": pack, "hd_pack/stage5/manifest.json": stage, "hd_pack/art/a.png": picture,
-		"hd_pack/live/manifest.json": players, "hd_pack/live/live.bin": picture,
-		"hd_pack/stage5/b.bin": picture, "hd_pack/logos/X-1.png": picture}
-	var zip := ProjectSettings.globalize_path("user://try.zip")
-	var at := HdInstall.folder()
-	var whole := func() -> bool:
-		return ["manifest.json", "art/a.png", "stage5/manifest.json", "stage5/b.bin", "live/live.bin", "logos/X-1.png"].all(
-			func(name): return FileAccess.file_exists(at.path_join(name)))
-	var evil := good.duplicate()
-	evil["hd_pack/../outside.png"] = picture
-	evil["hd_pack/run.gd"] = picture
-	_hd_zip(zip, evil)
-	# nothing leaves the page or begins a match meanwhile
+	async_deadline = Time.get_ticks_msec() + 60000
+	var places := RosterPacks.places
+	var from: String = places[0] + "intl2627/"
+	RosterPacks.places = [places[0], PackInstall.home]
+	RosterPacks.refresh()
+	var zip := ProjectSettings.globalize_path("user://pack.zip")
+	var at := PackInstall.home + "my_league/"
+	var picture := Image.create_empty(8, 6, false, Image.FORMAT_RGBA8).save_png_to_buffer()
+	var made := func(info := {}, more := {}, folder := "my_league/") -> void:
+		var files := {}
+		for n: String in RosterPacks.file_names().filter(func(file): return FileAccess.file_exists(from + file)):
+			files[folder + n] = FileAccess.get_file_as_bytes(from + n)
+		var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(from + "pack.json"))
+		all.merge({"id": "my_league", "set": 40, "version": 1, "name": "My League", "tag": "MY", "short": "MINE"}, true)
+		all.merge(info, true)
+		files[folder + "pack.json"] = JSON.stringify(all).to_utf8_buffer()
+		files[folder + "logos/MY-CAN.png"] = picture
+		files[folder + "faces/faces.json"] = '{"version": 1, "faces": {"a man": {"file": "a-man.png"}}}'.to_utf8_buffer()
+		files[folder + "faces/a-man.png"] = picture
+		files[folder + "masks/masks.json"] = '{"version": 1, "masks": {"a goalie": {"file": "a-goalie.png"}}}'.to_utf8_buffer()
+		files[folder + "masks/a-goalie.png"] = picture
+		for n: String in more:
+			files.erase(folder + n)
+			if more[n] != null:
+				files[folder + n] = more[n]
+		_zip(zip, files)
 	var fm := _room()
 	fm.locker.go("extras")
-	fm.locker.go("hd")
-	HdInstall.install(zip)
+	fm.locker.go("packs")
+	# those that came with the game stay
+	if fm.locker.rows().size() != 1 + RosterPacks.all().size() or fm.locker.rows().any(func(r): return r["act"] == "pack"):
+		fail("roster packs: the page: %s" % [fm.locker.rows()])
+	# each tells what it holds; what a pack says wrongly is left out
+	for r in fm.locker.rows().slice(1):
+		if r["kind"] != "text" or not r["enabled"] or r["facts"] != LockerRoom.pack_facts(RosterPacks.of(r["at"])):
+			fail("roster packs: a row does not tell what the pack holds: %s" % r)
+	made.call({"contents": {"logos": [6, 7], "faces": [12, 151], "masks": [9, 2], "jerseys": "all", "statistics": [-1, 4], "more": [1, 2]}},
+		{"run.gd": picture, "faces/run.svg": picture, "logos/../../outside.png": picture, "logos/.hidden.png": picture})
+	PackInstall.install(zip)
+	fm.locker.packs_moved()
 	await _press(fm, "escape start confirm south escape")
-	await fm.locker.click({"a": "hint", "b": "escape"})
-	if not HdInstall.busy or fm.locker.page != "hd" or not fm.did.is_empty() or not fm.locker.hints().is_empty():
-		fail("the menu can be left while the HD graphics are installed: %s %s" % [fm.locker.page, fm.did])
-	while HdInstall.busy:
+	if not PackInstall.busy or fm.locker.page != "packs" or not fm.did.is_empty() or not fm.locker.hints().is_empty():
+		fail("roster packs: the menu can be left meanwhile: %s %s" % [fm.locker.page, fm.did])
+	while PackInstall.busy:
 		await runner.process_frame
-	await _press(fm, "escape")
-	if fm.locker.page != "extras":
-		fail("the menu does not go on after the HD graphics are installed")
-	_room_done(fm)
-	if HdInstall.problem != "" or HdInstall.busy or HdInstall.done != 100 or not whole.call():
-		fail("the HD zip is not installed: %s" % HdInstall.problem)
-	if FileAccess.file_exists("user://outside.png") or FileAccess.file_exists(at.path_join("run.gd")):
-		fail("the HD zip writes what does not belong to the pack")
-	var other := JSON.stringify({"version": 4, "stamp": "s", "files": {}}).to_utf8_buffer()
-	for bad in [["damaged", "hd_pack/art/a.png", "another".to_utf8_buffer()], ["damaged", "hd_pack/stage5/b.bin", null],
-			["version", "hd_pack/manifest.json", other], ["version", "hd_pack/live/manifest.json", null], ["damaged", "hd_pack/live/live.bin", null], ["file", "hd_pack/manifest.json", null]]:
-		var files := good.duplicate()
-		files.erase(bad[1])
-		if bad[2] != null:
-			files[bad[1]] = bad[2]
-		_hd_zip(zip, files)
-		await HdInstall.install(zip)
-		if HdInstall.problem != bad[0] or not whole.call() or DirAccess.dir_exists_absolute(at + ".new"):
-			fail("a bad HD zip (%s) gives \"%s\" or harms the pack that is there" % [bad[0], HdInstall.problem])
+	fm.locker.packs_moved()
+	if PackInstall.problem != "" or RosterPacks.of(40) == null or not FileAccess.file_exists(at + "logos/MY-CAN.png") or fm.locker.note_head != "My League":
+		fail("roster packs: not installed: %s %s %s" % [PackInstall.problem, PackInstall.detail, fm.locker.note])
+	elif LockerRoom.pack_facts(RosterPacks.of(40)) != [["Version", "1"], ["Logos", "6/7"], ["Player faces", "12/151"]]:
+		fail("roster packs: what it holds: %s" % [LockerRoom.pack_facts(RosterPacks.of(40))])
+	if not FileAccess.file_exists(at + "faces/a-man.png") or not FileAccess.file_exists(at + "faces/faces.json"):
+		fail("roster packs: its faces are not installed")
+	if not FileAccess.file_exists(at + "masks/a-goalie.png") or not FileAccess.file_exists(at + "masks/masks.json"):
+		fail("roster packs: its masks are not installed")
+	if FileAccess.file_exists(at + "run.gd") or FileAccess.file_exists(at + "faces/run.svg") or FileAccess.file_exists("user://outside.png") or FileAccess.file_exists(at + "logos/.hidden.png"):
+		fail("roster packs: more is written than belongs to a pack")
+	# a bad one: the reason, and the one that is there stays as it was
+	var huge := picture.duplicate()
+	huge[18] = 0x40                # 16392 pixels wide
+	var text := func(s: String) -> PackedByteArray: return s.to_utf8_buffer()
+	for bad in [["file", {}, {"pack.json": null}], ["unfit", {}, {"pack.json": text.call("{")}], ["unfit", {"format": 9}, {}],
+			["unfit", {}, {"key.db": text.call("x")}], ["unfit", {}, {"key.db": null}], ["unfit", {"id": "../up"}, {}], ["unfit", {"set": 3}, {}, "number"],
+			["own", {"id": "intl2627", "set": 4}, {}], ["picture", {}, {"logos/MY-CAN.png": text.call("no picture, although it is long enough")}],
+			["picture", {}, {"logos/MY-CAN.png": huge}], ["picture", {}, {"faces/a-man.png": huge}], ["unfit", {}, {"faces/faces.json": text.call("[]")}],
+			["picture", {}, {"masks/a-goalie.png": huge}], ["unfit", {}, {"masks/masks.json": text.call("{\"faces\": {}}")}], ["unfit", {"name": "N".repeat(40)}, {}]]:
+		made.call(bad[1], bad[2])
+		await PackInstall.install(zip)
+		var want: String = bad[3] if bad.size() > 3 else bad[0]
+		if PackInstall.problem != want or RosterPacks.of(40) == null or RosterPacks.of(40).version != 1 or not PackInstall.last.is_empty() \
+				or DirAccess.dir_exists_absolute("user://packs.new") or fm.locker._pack_trouble() == "":
+			fail("roster packs: a bad one (%s) gives \"%s\" %s" % [bad, PackInstall.problem, PackInstall.detail])
+	made.call({"id": "other"})
+	await PackInstall.install(zip)
+	if PackInstall.problem != "number" or RosterPacks.of(40).id != "my_league":
+		fail("roster packs: another one takes the number: %s" % PackInstall.problem)
+	# a damaged download: no byte of it may crash or harm anything
+	made.call({"contents": {"faces": [12, 151]}})
+	var whole := FileAccess.get_file_as_bytes(zip)
+	for i in 40:
+		var hurt := whole.duplicate()
+		if i < 20:
+			hurt[hash(i) % hurt.size()] ^= 0x55
+		else:
+			hurt.resize(hash(i) % hurt.size())
+		var f := FileAccess.open(zip, FileAccess.WRITE)
+		f.store_buffer(hurt)
+		f.close()
+		await PackInstall.install(zip)
+		if RosterPacks.of(40) == null:
+			fail("roster packs: damage %d harms the pack that is there" % i)
+			break
+	# a newer version with other players; a zip without a folder in it does as well
+	var game := SaveGame.saves_dir().path_join("OLDPACK.NHL")
+	SaveGame.write(game, {"version": SaveGame.VERSION, "settings": Session.save_block(), "sim": {"x": 1},
+		"opts": {"set_home": 40, "set_away": 0, "pack_home": RosterPacks.digest(40), "pack_away": ""}})
+	fm.list = [{"kind": 0, "name": "OLDPACK"}]
+	fm.rebuild_saved()
+	var career := FileAccess.get_file_as_bytes(from + "career.db")
+	career[0] ^= 1
+	var sums: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(from + "pack.json")).files
+	sums["career.db"] = _sha256(career)
+	made.call({"version": 2, "files": sums, "contents": {"logos": [7, 7], "faces": [0, 10]}}, {"logos/MY-CAN.png": null, "career.db": career, "faces/faces.json": null, "faces/a-man.png": null, "masks/masks.json": null, "masks/a-goalie.png": null}, "")
+	PackInstall.install(zip)
+	fm.locker.packs_moved()
+	while PackInstall.busy:
+		await runner.process_frame
+	fm.locker.packs_moved()
+	if RosterPacks.of(40).version != 2 or PackInstall.last.get("before") != 1 or FileAccess.file_exists(at + "logos/MY-CAN.png") or "version 1" not in fm.locker.note:
+		fail("roster packs: no update: %s %s" % [PackInstall.problem, fm.locker.note])
+	if not FileAccess.file_exists(at + "faces/a-man.png") or not FileAccess.file_exists(at + "faces/faces.json"):
+		fail("roster packs: a newer version without faces takes away those that were there")
+	elif LockerRoom.pack_facts(RosterPacks.of(40)) != [["Version", "2"], ["Logos", "7/7"], ["Player faces", "10/10"]]:
+		fail("roster packs: the faces that stay are not counted: %s" % [LockerRoom.pack_facts(RosterPacks.of(40))])
+	if not FileAccess.file_exists(at + "masks/a-goalie.png") or not FileAccess.file_exists(at + "masks/masks.json"):
+		fail("roster packs: a newer version without masks takes away those that were there")
+	if "OLDPACK" not in fm.locker.note or fm.locker._pack_users(40) != ["The faces of its players go with it.", "Cannot go on without it: OLDPACK."]:
+		fail("roster packs: a saved game with the older version is not told of: %s" % fm.locker.note)
+	var told: Array = GameScreens.pack_problem(SaveGame.read(game)["opts"])
+	if told.size() != 3 or "another version of My League" not in told[1] or not GameScreens.pack_problem({"set_home": 40, "set_away": 1}).is_empty():
+		fail("roster packs: a saved game goes on with other players: %s" % [told])
+	DirAccess.remove_absolute(game)
+	fm.list = []
+	fm.rebuild_saved()
+	# an update that was cut off
+	DirAccess.make_dir_recursive_absolute("user://packs.old")
+	DirAccess.rename_absolute(at.trim_suffix("/"), "user://packs.old/my_league")
+	RosterPacks.refresh()
+	if RosterPacks.of(40) == null or DirAccess.dir_exists_absolute("user://packs.old"):
+		fail("roster packs: an update that was cut off loses the pack")
 	# Safari unpacks it by itself
-	var folder := ProjectSettings.globalize_path("user://unpacked")
-	DirAccess.rename_absolute(at, folder)
-	await HdInstall.install(folder)
-	if HdInstall.problem != "" or not whole.call():
-		fail("the unpacked HD zip is not installed: %s" % HdInstall.problem)
-	# a pack of before the players' 3D model: not used, and the menu asks for the new one
-	var root := HdAssets.root
-	HdAssets.root = at
-	if not HdAssets.has_players("s") or HdAssets.has_players("t") or HdInstall.old():
-		fail("the players of the installed HD graphics are not known")
-	HdInstall.erase(at.path_join("live"))
-	if HdAssets.has_players("s") or not HdInstall.old():
-		fail("an old HD pack is taken for a new one")
-	fm = _room()
-	var rows: Array = fm.locker._hd_desktop_rows()
-	if rows.any(func(r): return r["act"] == "hd_on"):
-		fail("an old HD pack can be switched on: %s" % [rows])
-	_room_done(fm)
-	HdAssets.root = root
-	HdInstall.remove()
+	var folder := ProjectSettings.globalize_path("user://unpacked/my_league")
+	DirAccess.make_dir_recursive_absolute(folder.get_base_dir())
+	DirAccess.rename_absolute(at.trim_suffix("/"), folder)
+	RosterPacks.refresh()
+	await PackInstall.install(folder)
+	if PackInstall.problem != "" or RosterPacks.of(40) == null:
+		fail("roster packs: the unpacked one is not installed: %s %s" % [PackInstall.problem, PackInstall.detail])
+	# removed: a side with a team of it has the original teams, a league knows what it lacks
+	var l := League.assemble_league("MYPACK", RosterSets.league_sources(RosterSets.league_set_of(40), false), [0], true, Session.save_block(),
+		Session.option_flags, false, MatchSettings.CAM_CLOSE, true, range(7), League.pinfo_create([0]), {"conf": 1, "div": 1, "cgames": 1, "dgames": 1})
+	Session.set_exhibition_set(1, 40)
+	fm._switch_roster_set(1)
+	fm.locker.sel = fm.locker.rows().find_custom(func(r): return r["act"] == "pack")
+	await _press(fm, "confirm confirm")
+	if RosterPacks.of(40) == null:
+		fail("roster packs: removed although the answer was no")
+	await _press(fm, "confirm east confirm")
+	if RosterPacks.of(40) != null or DirAccess.dir_exists_absolute(at) or Session.exhibition_set_for(1) != 0 or fm._side_teams(1).is_empty():
+		fail("roster packs: not removed: set %d" % Session.exhibition_set_for(1))
+	if l == null or RosterSets.missing_packs(l) != ["My League"] or not RosterSets.is_missed(40) or RosterSets.set_id(40) != "my_league":
+		fail("roster packs: a league does not know what it lacks: %s" % [RosterSets.missing_packs(l)])
+	# a folder that cannot be used is told and can go
+	DirAccess.make_dir_recursive_absolute(at)
+	var f := FileAccess.open(at + "pack.json", FileAccess.WRITE)
+	f.store_string("{")
+	f.close()
+	RosterPacks.refresh()
+	fm.locker.sel = fm.locker.rows().find_custom(func(r): return r["act"] == "pack_broken")
+	await _press(fm, "confirm east confirm")
 	if DirAccess.dir_exists_absolute(at):
-		fail("the installed HD graphics are not removed")
-	HdInstall.erase(folder)
+		fail("roster packs: a broken one cannot be removed")
+	_room_done(fm)
 	DirAccess.remove_absolute(zip)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(RosterPacks.removed_file))
+	SafeFile.erase(folder.get_base_dir())
+	PackInstall.problem = ""
+	PackInstall.last = {}
+	RosterPacks.places = places
+	RosterPacks.refresh()
 	async_ok = false
-	print("locker room: the HD zip ok")
+	print("locker room: roster packs come, are replaced and go")
 
 ## a side has one controller, a controller one side
 func _room_sides() -> void:
@@ -643,7 +751,7 @@ func _room_lists() -> void:
 	if await _press(fm, "confirm special north east escape") != 0 or fm.locker.page != "hub":
 		fail("an empty Load game cannot be left")
 	fm.did.clear()
-	await _press(fm, "south south south confirm south")     # past HD graphics
+	await _press(fm, "south south south confirm south")     # past the roster packs
 	for i in LockerRoom.EXTRAS.size():
 		await _press(fm, "confirm south")
 	if fm.did != LockerRoom.EXTRAS.map(func(e): return e[0]):
@@ -657,7 +765,6 @@ func _room_without_online() -> void:
 	var with := fm.locker.rows().map(func(r): return r["act"])
 	LockerRoom.online = false
 	var without := fm.locker.rows().map(func(r): return r["act"])
-	var offer := str(fm.locker.hd_offer_text())
 	# in a browser it has Play a friend in that place instead, and never both
 	LockerRoom.friend = true
 	var browser := fm.locker.rows().map(func(r): return r["act"])
@@ -674,8 +781,8 @@ func _room_without_online() -> void:
 	with.erase("online")
 	if with != without or without.size() != LockerRoom.HUB.size() - 2:
 		fail("the menu without a server: %s" % [without])
-	elif fm.locker.page != "load" or "Online" in offer or not "stay the same." in offer:
-		fail("without a server the menu opens %s, and offers HD with %s" % [fm.locker.page, offer])
+	elif fm.locker.page != "load":
+		fail("without a server the menu opens %s" % fm.locker.page)
 	_room_done(fm)
 	print("locker room: the menu without Online ok")
 
@@ -816,31 +923,6 @@ func _room_texts() -> void:
 	print("locker room: setting names ok")
 
 ## the black of a team logo (colour 0) is solid on the cards; only colour 255 is a hole
-## a newer pack: its few new files come by themselves, once, to a player who uses the graphics
-func _room_hd_renewal() -> void:
-	# [the state, HD on, what it adds, whether it starts]
-	for case in [["partial", 1, 2.3e6, true], ["partial", 0, 2.3e6, false], ["partial", 1, 0.0, false],
-			["partial", 1, 90e6, false], ["none", 1, 0.0, false], ["ready", 1, 0.0, false]]:
-		var site := _RoomSite.new()
-		site.state = case[0]
-		site.update = case[2]
-		HdDownload._site = site
-		HdDownload._wanted = case[1]
-		HdDownload._renewed = false
-		HdDownload.logos_came()
-		if (site.starts == 1) != case[3] or HdDownload.renewing() != case[3]:
-			fail("a newer HD pack: %s starts %d times" % [case, site.starts])
-		if case[3]:
-			site.pause()
-			HdDownload.logos_came()
-			if site.starts != 1:
-				fail("a stopped update starts again on the same visit")
-	HdDownload._site = null
-	HdDownload._wanted = -1
-	HdDownload._renewed = false
-	HdDownload._logos = 0
-	print("locker room: the update of the HD download ok")
-
 func _room_logos() -> void:
 	var shape := Shpi.Shape.new()
 	shape.width = 2
@@ -861,22 +943,6 @@ func _room_logos() -> void:
 		if fitted.x > LockerView.LOGO.x or fitted.y > LockerView.LOGO.y \
 				or (fitted.x < LockerView.LOGO.x and fitted.y < LockerView.LOGO.y):
 			fail("a logo file of %s takes %s on a card" % [size, fitted])
-	# in the browser the menus' files come once, after the download, and without the rest of the pack
-	var site := _RoomSite.new()
-	site.names = "stage5/none.bin\nlogos/none-1.png\nlogos/none-2.png\nlive/none.bin"
-	HdDownload._site = site
-	HdDownload._logos = 0
-	var came := []
-	for step in ["none", "ready", "ready", "done", "done"]:
-		if step == "done":
-			site.mounting = "done"
-		else:
-			site.state = step
-		came.append(HdDownload.logos_came())
-	if came != [false, false, false, true, false] or site.asked != ["logos/none-1.png\nlogos/none-2.png\nlive/none.bin"]:
-		fail("the menu's logos do not come once: %s %s" % [came, site.asked])
-	HdDownload._site = null
-	HdDownload._logos = 0
 	print("locker room: team logos ok")
 
 ## the Controllers page in all its states: fits the screen, the keys of the device are named, the

@@ -1733,8 +1733,8 @@ func online_room_tests() -> void:
 	# a roster set with its own teams
 	_online_select(ann, "my_set")
 	ann.change(-1)
-	if ann.mine["set"] != INTERNATIONAL_2627 or not _online_has(ann, "set changed",
-			["My roster set: International 26-27"]):
+	var last: int = RosterSets.installed().back()
+	if ann.mine["set"] != last or not _online_has(ann, "set changed", ["My roster set: " + RosterSets.roster_set_name(last)]):
 		fail("online room: the roster set did not change: %s" % str(ann.mine))
 		return
 	# a second player: no computer, and no start before the other is ready
@@ -1818,7 +1818,7 @@ func online_room_tests() -> void:
 			fail("online room: the setting %s runs into its value %s" % s)
 			return
 	# (two lines are kept for what a player has chosen for itself)
-	for s in RosterSets.installed().size():
+	for s: int in RosterSets.installed():
 		for t in OnlineMatch.set_database(s, ann._dbs).team_count():
 			for n in 25:
 				if OnlineMatch.team_info(s, t, ann._dbs).player(n) != null:

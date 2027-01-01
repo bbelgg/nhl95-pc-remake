@@ -43,7 +43,15 @@ static func roster_set_name(index: int) -> String:
 	var pack := RosterPacks.of(index)
 	if pack != null:
 		return pack.name
-	return RESERVED[index].name if RESERVED.has(index) else "Missing roster set"
+	return _absent(index).get("name", "Missing roster set")
+
+## what is known of a set that is not installed: one of before the packs, or a pack that the player removed
+static func _absent(index: int) -> Dictionary:
+	return RESERVED.get(index, RosterPacks.removed().get(index, {}))
+
+## not here, but it is known which pack it is
+static func is_missed(index: int) -> bool:
+	return not is_known(index) and not _absent(index).is_empty()
 
 ## a set this game has; the number of another one can come from a saved game, a league or a newer game
 static func is_known(index: int) -> bool:
@@ -53,10 +61,10 @@ static func is_known(index: int) -> bool:
 static func reserved_id(index: int, otherwise := "") -> String:
 	return RESERVED[index].id if RESERVED.has(index) else otherwise
 
-## the pack's ID, also of one of the known numbers that is not installed, else the number
+## the pack's ID, also of one that is known but not installed, else the number
 static func set_id(index: int) -> String:
 	var pack := RosterPacks.of(index)
-	return pack.id if pack != null else reserved_id(index, str(index))
+	return pack.id if pack != null else str(_absent(index).get("id", index))
 
 static func set_name(index: int) -> String:
 	return roster_set_name(index)
@@ -110,6 +118,13 @@ static func league_sources(set_index: int, use_org: bool) -> Dictionary:
 		else:
 			out[n] = (base.get(n, PackedByteArray()) as PackedByteArray).duplicate()
 	space_goalies(out)
+	# whose teams these are: two seasons can have the same clubs (source_team)
+	var count: int = out["TEAMS"].size() / RI.TEAM_RECORD
+	var rset := PackedByteArray([count])
+	for t in count:
+		rset.append_array([t, generated, t])
+	if count > 0:
+		out["RSET"] = rset
 	return out
 
 ## A goalie's record in CAREER.DB and SEASON.DB is longer than a skater's: the stars of the game are at
@@ -360,8 +375,8 @@ static func mixed_league_sources(source_map: Dictionary, use_org: bool) -> Dicti
 	out["RSET"] = rset
 	return out
 
-## the source set/slot of a league team: the explicit RSET sidecar for a mixed
-## field, otherwise the set identity detected from the copied team records.
+## the source set/slot of a league team: the explicit RSET sidecar, otherwise (one set, made before
+## 2027) the set identity detected from the copied team records.
 static func source_team(l, team: int) -> Dictionary:
 	if l != null:
 		var b: PackedByteArray = (l as League).file("RSET")
@@ -391,8 +406,8 @@ static func _abbrevs(teams: PackedByteArray, count: int) -> Array:
 		out.append(Database.cstring(teams, i * 0x2e8, 5))
 	return out
 
-## the set whose records these TEAMS.DB bytes carry.  Mixed leagues carry an
-## explicit RSET sidecar, so this fallback is for a saved same-set league.
+## the set whose records these TEAMS.DB bytes carry.  Leagues say it themselves in
+## their RSET sidecar; this fallback is for one of a single set from before 2027.
 static func set_of_bytes(teams: PackedByteArray) -> int:
 	var have := _abbrevs(teams, 28)
 	for pack: RosterPacks.Pack in RosterPacks.all().values():
@@ -404,6 +419,10 @@ static func set_of_bytes(teams: PackedByteArray) -> int:
 		if not codes.is_empty() and have.slice(0, codes.size()) == codes:
 			return n
 		if have.size() == 28 and have.any(func(code): return code in RESERVED[n].get("any", [])):
+			return n
+	for n: int in RosterPacks.removed():
+		var codes: Array = RosterPacks.removed()[n].codes.slice(0, 28)
+		if not codes.is_empty() and have.slice(0, codes.size()) == codes:
 			return n
 	return ORIGINAL
 

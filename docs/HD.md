@@ -1,32 +1,38 @@
 # HD graphics
 
-Desktop matches use the HD pack when there is one: setup makes it, or run `tools/web/pack-hd.py`. Start with `-- --classic` to skip loading the pack. G switches graphics during a match. The first switch from a cold classic start loads the pack synchronously. Switching back retains textures until match exit so further toggles are fast. In a browser HD is a download, see below. Headless runs default to classic unless explicitly started with `-- --hd`.
+HD is part of the game: Options > Screen & sound > HD graphics turns it on or off, and it is on for a new player. The choice is each player's own and kept in `user://hd.cfg`. `-- --classic` starts without it, and G switches graphics during a match. The first switch from a cold classic start loads the pictures synchronously. Switching back retains them until match exit so further toggles are fast. Headless runs default to classic unless explicitly started with `-- --hd`.
 
-The art is in [hd/](../hd/README.md). `tools/web/pack-hd.py` adds a few pictures from your own game files and writes the finished pack to `build/hd-web/pack`, which the editor reads. A large pack in `hd_pack/`, where there is one, comes first (see [the large pack](#the-large-pack)). Desktop exports read it from `user://hd_pack` if the player installed it, else beside the executable, or beside the entire .app bundle on macOS. Move the app and that directory together. The original game data is still required. The finished pack and the builds hold pictures of the original game: they are private, ignored by Git and excluded from the exported project data.
+## What is where
+
+| Pictures | Source | In a build |
+|---|---|---|
+| Shared: rink, arena, the 3D players, the referee | [hd/](../hd/README.md) and a few enlarged from your own game files | the root of the HD folder |
+| NHL 1994–95: faces, the goalies' masks, logos, and what teams wear on the chest in place of a logo | `private/faces`, `private/masks`, `private/logos` | `faces/`, `masks/`, `logos/` |
+| A roster pack: its logos, faces and masks | the pack's own `logos/`, `faces/` and `masks/` | `packs/<id>/logos/`, `packs/<id>/faces/`, `packs/<id>/masks/` |
+
+Each picture is in one place. A pack is whole by itself, and its kits and small logos are in its `pack.json` and `classic.json` ([PACKS.md](PACKS.md)). The HD folder holds pictures of the packs only because pictures stay out of the game's own file; `HdAssets.pictures()` looks in the pack's folder first.
+
+`tools/web/pack-hd.py` writes the finished folder to `build/hd-web/pack`, which the editor reads; setup runs it. A large pack in `hd_pack/`, where there is one, comes first (see [the large pack](#the-large-pack)). The macOS app has the folder inside, in `Contents/Resources/hd_pack`. Another desktop export reads `hd_pack` beside the program. The original game data is still required. The finished folder and the builds hold pictures of the original game: they are private, like the game files.
 
 There is one HD look, the illustrated one, which file and folder names call Stage 5. The older Stage 4B look is gone, but its bake is still an input: goalies, and about 8 % of what skaters show, use its cels with the new paint. A missing, damaged or mismatched pack leaves the classic graphics.
 
-## The zip for the desktop game
-
-A desktop game without the pack beside it installs one from a file:
-
-1. In the browser version, open Extras > HD graphics and choose "Get it for the desktop game". The browser saves `nhl95-hd.zip`, 10 MB.
-2. In the desktop game, open Extras > HD graphics, choose "Install from a zip file" and open the file. Safari may have unpacked it already. Then open the folder `hd_pack` instead.
-
-The page also turns HD off and on, and removes an installed pack. `view/hd/HdInstall.gd` checks the files and keeps them in `user://hd_pack`. A pack that is there stays until the new one is complete. A pack or a zip of before the players' 3D model (`live/`) is not used: matches are classic, and the page asks for the new zip. An installed pack comes before one beside the app. A checkout with a pack always uses its own and offers no installation.
-
-`tools/web/pack-hd.py` makes the zip from the same files as the browser's download. It holds game art and team logos, so share it only by invitation, like the game files.
-
 ## In the browser
 
-The menu suggests the pack once, on the first visit: a page tells what it is, how it works and where to find it later (`LockerRoom.offer_hd`). The answer is kept in `user://hd.cfg`. A page left without an answer comes again on the next visit, and who opened an invite link to a room sees it after the room. The player can also download the pack from Extras > HD graphics, 10 MB. It can be paused, continued after a reload, turned off and removed. Until it is complete, and whenever something fails, matches use the classic graphics.
+Nothing is asked and nothing has to be installed. The page opens first, and the pictures come while the menu is there, in this order (`HdDownload._wants`):
 
-- `tools/web/pack-hd.py`, run by `tools/build-web.sh` and `tools/build-macos.sh`, makes `build/hd-web/pack` from `hd/pack`, your game files and, where they are there, `private/logos` and `private/faces`: 5 MB, or 10 MB with these. `tools/web/hd-originals.gd` makes the enlarged pictures of the original game. The live 3D players cover nearly every painted man, so `hd/pack` has the measures of all painted cels (poses, feet and shadows come from these) and the pixels of only those that are seen: the bench doors and some 37 pictures of the referee. Pictures are WebP, whose quality `LOSSY` sets (without `cwebp`, those made here stay PNG), and logos are at most 512 pixels.
-- Such a pack has version 3 in its manifest (`HdAssets.slim`). Without the 3D players (`NHL_NO_LIVE=1`, `?nolive`) it is no use, and matches are classic; the large pack, version 2, shows the older pictures then. `tests/hd/slim.gd` plays with the pack and looks for a man who is seen and has no pixels. Run it after a change to what the live players cover.
-- The faces made from photos are in it, 2 MB: the site is private and by invitation only. `NHL95_HD_FACES=0` leaves them out, for a copy that goes anywhere else.
-- It also cuts the files into 2 MB parts named by their SHA-256, with `index.json` as the list, in `build/hd-web/site`. The site serves that as `hd/`.
-- `tools/web/hd.js` fetches the parts, checks them and keeps them in the browser's cache storage. That is outside the saved games and the game's memory. Text and measures travel packed with gzip. A new pack brings only the parts that changed. Who has the graphics complete and turned on gets up to 20 MB of them without asking (`HdDownload.renew`), and a match that starts meanwhile waits up to 10 seconds (6 online). A larger update waits under Extras > HD graphics as a stopped download, and matches are classic until then.
-- `view/hd/HdDownload.gd` copies the files into the engine's memory before a match.
+1. the logos of the roster packs that somebody has picked, also with HD off, since the menus show them,
+2. the shared part, 5 MB,
+3. the faces of NHL 1994–95, 2 MB,
+4. the faces of the picked roster packs, some 3 MB for a pack that has them.
+
+A pack counts as picked when a menu stays on one of its teams for a moment, so an opponent's choice in an online room brings it too. A pack that nobody picks is never downloaded. Turning HD off stops all but the logos.
+
+- `tools/web/pack-hd.py`, run by `tools/build-web.sh` and `tools/build-macos.sh`, makes the folder. `tools/web/hd-originals.gd` makes the enlarged pictures of the original game. The live 3D players cover nearly every painted man, so `hd/pack` has the measures of all painted cels (poses, feet and shadows come from these) and the pixels of only those that are seen: the bench doors and some 37 pictures of the referee. Pictures are WebP, whose quality `LOSSY` sets (without `cwebp`, those made here stay PNG), and logos are at most 512 pixels.
+- Such a folder has version 3 in its manifest (`HdAssets.slim`). Without the 3D players (`NHL_NO_LIVE=1`, `?nolive`) it is no use, and matches are classic; the large pack, version 2, shows the older pictures then. `tests/hd/slim.gd` plays with the folder and looks for a man who is seen and has no pixels. Run it after a change to what the live players cover.
+- `NHL95_HD_FACES=0` leaves out all faces and masks made from photos, for a copy that goes anywhere else than the private site.
+- It also cuts the files into parts of 2 MB named by their SHA-256, in `build/hd-web/site`. The site serves that as `hd/`, and `index.json` lists the files and the set that each belongs to: `core`, `nhl9495`, `<id>/logos` or `<id>/faces`. Masks belong to the set of the faces.
+- `tools/web/hd.js` fetches the sets that the game wants, checks the parts and keeps them in the browser's cache storage. That is outside the saved games and the game's memory. Text and measures travel packed with gzip. A new version brings only the parts that changed. A connection that breaks is tried again by itself, later and later. With a full disk matches stay classic until the next visit.
+- `view/hd/HdDownload.gd` copies the files into the engine's memory: what the menus show when it is here, the rest before a match. A match waits up to 6 seconds for what is still on its way, and then starts without it: in classic graphics without the shared part, else with letters for a missing logo and a painted face for a missing one.
 - `tools/web/screen.js` and `view/TruePixels.gd` keep an HD match at 2560x1440 pixels or fewer, however fine the screen is, and the browser enlarges the picture. A 5K screen has four times as many: that took an M2 three times the graphics memory (2.7 GB instead of 0.9) and left little to spare for 60 pictures a second. When many pictures come late all the same, the match goes down in steps to a third of the pixels; if a step does not help, it goes back.
 
 `node tests/web/hd.mjs` tests all of this in headless Chrome against `build/web`, and leaves pictures in `tmp/web/hd-test`.
@@ -42,12 +48,12 @@ HD is each player's own choice. It reads the match and never writes to it, so on
 
 ## Teams, kits and logos
 
-Every team of NHL 1994–95 and of the four roster packs has a kit. `view/hd/wardrobe.gd` turns a team, its roster set and its jersey into a kit name.
+Every team of NHL 1994–95 and of the roster packs has a kit. `view/hd/wardrobe.gd` turns a team, its roster set and its jersey into a kit name.
 
 - `view/hd/styles.gd` holds the 28 kits of 1994–95. Most returning clubs in NHL 2026–27 wear them too.
 - The other 46 are in the packs (`kits` in `pack.json`, [PACKS.md](PACKS.md)), generated from the classic palettes: eight colors for each jersey, plus the goalie's pads. `view/hd/recipes.gd` reads them. `tests/hd/colors.gd` compares them with the palettes. The NHL pack also has today's kits for Anaheim, Dallas, Florida, Tampa Bay, Vancouver and Winnipeg in NHL 2026–27, whose classic graphics keep the 1994–95 look.
 
-The 1994–95 teams take their logos from the original game files. Washington's gets a white edge on the scoreboard, where its blue would disappear. All other teams, including every NHL 2026–27 club, use files in `private/logos/` in the editor, or `logos/` of their pack, and in `hd_pack/logos` beside the built app. The pack to download has them. They are not in this repository and not for distribution. See `private/logos/PLAN.md` for the format and the names.
+The 1994–95 teams have files too, `NHL95-BOS.png` and the like in `private/logos`. Where one is missing, the logo is the small one of the original game files, enlarged. Washington's then gets a white edge on the scoreboard, where its blue would disappear. All other teams, including every NHL 2026–27 club, use the files in `logos/` of their pack. They are not in this repository and not for distribution. See `private/logos/PLAN.md` for the format and the names.
 
 - A file is named by set and code, such as `SM27-TAP.svg` or `.png`. `SM94-` teams without a file use the `SM27-` one.
 - A `-dark` file, such as `SM27-TPS-dark.svg`, is used on the scoreboard and on dark jerseys. A `-light` file is used on the ice and on the other jerseys.
@@ -55,7 +61,7 @@ The 1994–95 teams take their logos from the original game files. Washington's 
 - A team without a file has no logo. [GET-MORE.md](GET-MORE.md) tells how to find one.
 - A `-chest` file, such as `NYR-chest-light.png` and `NYR-chest-dark.png`, is what a team wears on its chest in place of the logo: the Rangers have their name there. It goes by the name of the kit (`NYR`, `SM27-TAP`), is 256 by 192 pixels and keeps its margins. Ice and scoreboard show the logo.
 - The team cards of the front menu and the seats of an online room show a player in the chosen jersey (`frontend/KitPreview.gd`): the live 3D skater with HD, who turns round when the jersey changes, and a classic picture without it.
-- The team cards of the front menu show the same logos, with or without HD graphics. In the browser they come with the HD download; before it, only teams with a 1994–95 logo have one.
+- The team cards of the front menu show the same logos, with or without HD graphics. In the browser those of a roster pack come a moment after one of its teams is first shown.
 
 ## Pack format
 
@@ -97,7 +103,9 @@ Skaters have bodies of their own; the exported poses are hardly seen any more. `
 
 The referee has the players' sweater, tucked in: `BELT` in `live.gdshader` is the height of his belt, and what is below it is narrowed into the trousers and painted like them. `view/hd/signals.gd` has his signals and how he picks the puck up: `FRAMES` says where his hands are in each of the match's pictures of a penalty, `AGAIN` which of them he does twice, and `palm()` moves the hands from one to the next. No picture of him is left in play. `view/hd/hands.gd` gives him and the man with the Cup an open hand and a pointing one beside the model's fist; `hand()` in `signals.gd` says which.
 
-A skater can have his own face, made from a photo. `tools/faces.sh add "First Last" photo.png` finds the face with macOS's Vision, levels it, puts the eyes and the mouth where the model has them and paints it in flat patches; it also takes the colors of his skin, hair and brows. The photo must be from the front, and the name must be in one of the rosters. It also measures how he differs from the average of 92 photos (width, jaw, chin, eyes, brows), which the game draws larger than life. A beard is never guessed, as a shadow looks the same: `--beard none|stubble|moustache|goatee|full`. `--length short|neck|long` is his hair below the helmet, `--skin` and `--hair` colors where the photo's are wrong. `tools/faces.sh all <photo folder> <list>` makes every man of a list, with hair and beard judged by eye (a line is `First Last|photo.png|#3a2414|short|none`). A man with a face wears no visor. When he scores, the goal card shows the photo itself (`-photo.png`) in place of the crest. The result is in `private/faces/`, not in this repository: the photos are not ours. `view/hd/faces.gd` finds a man's face by his full name, and `live.gdshader` lays it on the front of the head. The eyes and brows stay the drawn ones, in his color: on the ice a face is about 20 pixels wide, and the photo's own eyes are lost there. Two men with the same name get the same face. For the faces every skater's head is a tenth larger and his chin is up 15 degrees when he faces the stands (`LIFT`); goalies and referees keep theirs upright. He has it on the bench and in the penalty box too. The HD download and the built app have the faces too, unless the pack is made with `NHL95_HD_FACES=0`.
+A skater can have his own face, made from a photo. `tools/faces.sh add "First Last" photo.png` finds the face with macOS's Vision, levels it, puts the eyes and the mouth where the model has them and paints it in flat patches; it also takes the colors of his skin, hair and brows. The name must be in one of the rosters. A photo that is turned more than 30 degrees or has less than 24 pixels between the eyes gives no face: such a man has no `file` in `faces.json`, only his photo for the goal card and his colors. It also measures how he differs from the average of 92 photos (width, jaw, chin, eyes, brows), which the game draws larger than life. A beard is never guessed, as a shadow looks the same: `--beard none|stubble|moustache|goatee|full`. `--length short|neck|long` is his hair below the helmet, `--skin` and `--hair` colors where the photo's are wrong. `tools/faces.sh all <photo folder> <list>` makes every man of a list, with hair and beard judged by eye (a line is `First Last|photo.png|#3a2414|short|none`). A man with a face wears no visor. When he scores, the goal card shows the photo itself (`-photo.png`) in place of the crest. The result is in `private/faces/`, not in this repository: the photos are not ours. `view/hd/faces.gd` finds a man's face by his full name, first in the roster pack of his team (`faces/`, `tools/faces.sh --pack`), then in `private/faces/`, and `live.gdshader` lays it on the front of the head. The eyes and brows stay the drawn ones, in his color: on the ice a face is about 20 pixels wide, and the photo's own eyes are lost there. Two men with the same name get the same face. For the faces every skater's head is a tenth larger and his chin is up 15 degrees when he faces the stands (`LIFT`); goalies and referees keep theirs upright. He has it on the bench and in the penalty box too. The HD download and the built app have the faces too, unless the pack is made with `NHL95_HD_FACES=0`.
+
+A goalie can have his own mask, also from photos (`view/hd/masks.gd`, `tools/masks.sh`): [GOALIE-MASKS.md](GOALIE-MASKS.md).
 
 A sweater hangs over the trousers and the trousers over the socks, however a man bends: `OVER` in `live.gdshader` pushes what is underneath back in depth. In a wind-up `CLEAR` in `shots.gd` keeps the blade beside the helmet, not on it.
 
@@ -128,7 +136,7 @@ Who has the parts makes it with `tools/pack-hd.py <bake> <demo>`, which runs `to
 python3 tools/web/pack-hd.py refresh hd_pack     # hd/pack anew, without what is the original game's own
 ```
 
-`tools/build-macos.sh` puts the finished pack beside the app. For a classic-only installation copy the app alone into an empty folder.
+`tools/build-macos.sh` puts the finished folder inside the app and signs the app again.
 
 The loader checks a versioned manifest, file hashes and atlas layout before activating HD. Missing or incomplete files fall back to classic. Use a trusted local bake. The checks detect accidental damage and do not authenticate the publisher.
 

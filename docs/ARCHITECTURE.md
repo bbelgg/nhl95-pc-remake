@@ -36,13 +36,13 @@ gameplay settings live in `sim/MatchSettings.gd`, not in the front end's
 |---|---|
 | `autoload/` | `GameFiles`: finds and reads the original game files (user setting, `NHL_GAME_DIR`, then `assets/original_gamefiles`). |
 | `net/` | Online play: the lobby, the connection, the authority, prediction and rollback. See below. |
-| `loaders/` | Readers for the original formats: SHPI sprite banks, VFN fonts, VIV speech, RefPack, the team/player databases, the HOCKEY.EXE data image, palettes, KMS songs, FM patch banks. `SafeFile` writes everything the player would miss: whole or not at all. |
+| `loaders/` | Readers for the original formats: SHPI sprite banks, VFN fonts, VIV speech, RefPack, the team/player databases, the HOCKEY.EXE data image, palettes, KMS songs, FM patch banks. `SafeFile` writes everything the player would miss: whole or not at all. `ZipFile` reads zips that come from anywhere. |
 | `audio/` | The sound drivers of HOCKEY.EXE: FM (OPL2, in GDScript or the native `native/opl2` GDExtension), Sound Blaster DAC, MT-32, PC speaker, the music sequencer. |
 | `data/` | `Tables.gd` over `data/tables.json` and `data/exe_data.bin` (both extracted locally by setup, never committed). |
 | `hd/` | The art of the HD graphics and what the 3D players are made of ([hd/README.md](../hd/README.md)). |
-| `private/` | Not in this repository: roster packs, logos, faces ([PACKS.md](PACKS.md)). |
+| `private/` | Not in this repository: roster packs, logos, faces, goalies' masks ([PACKS.md](PACKS.md)). |
 | `sim/` | The match simulation and the league model. See below. |
-| `rosters/` | Roster sets: `RosterPacks` reads the packs and `RosterSets` puts them beside NHL 94-95. Imports (noseweb CSVs, the Roster Tool format), jersey palettes, and `RosterStore` (where the five roster database files are resolved and saved). |
+| `rosters/` | Roster sets: `RosterPacks` reads the packs, `PackInstall` brings and removes the player's own, and `RosterSets` puts them beside NHL 94-95. Imports (noseweb CSVs, the Roster Tool format), jersey palettes, and `RosterStore` (where the five roster database files are resolved and saved). |
 | `ui/` | The EA library's 640x480 frame buffer (`Screen8`), its input queue and menu loop (`Ui`), the original menu records (`Menus`), shared menu input mapping. |
 | `frontend/` | Every screen outside the match: the front menu, the original desk menus, leagues, the Central Registry, statistics, line editors, the in-game menus. |
 | `view/` | Godot scenes and nodes: `App` (front end or match), `Main` (the match loop and drawing), HUD, pause screen, replay controls. `view/hd/` is the HD look. See below. |
@@ -134,14 +134,14 @@ writes to either. A test keeps it off the private members of `Main`.
 
 | File | Subject |
 |---|---|
-| `HdAssets.gd`, `HdPack.gd`, `HdDownload.gd`, `HdInstall.gd` | The art pack: where it is, the browser's download, the desktop's zip. |
+| `HdAssets.gd`, `HdPack.gd`, `HdDownload.gd` | The pictures: where they are, and how a browser gets them. |
 | `stage.gd`, `illustrated.gd` | Puts the HD look on `view/Main.gd` once the match-up is known, and updates it for each picture. |
 | `live.gd`, `live.gdshader` | The live 3D players. |
 | `stance.gd`, `habits.gd`, `hands.gd`, `shots.gd`, `checks.gd`, `fall.gd`, `draw.gd` | How they stand and skate, hold the stick, shoot, check, fall and take a faceoff. |
 | `goalie.gd`, `signals.gd` | The goalies, the referee. |
 | `bench.gd`, `box.gd`, `presenter.gd`, `cup.gd` | The benches, the penalty boxes, the Cup ceremony. |
 | `studio.gd` | The pictures the 3D men are painted in, and what a browser gets less of. |
-| `wardrobe.gd`, `styles.gd`, `recipes.gd`, `crests.gd`, `faces.gd` | Kits, logos and faces. |
+| `wardrobe.gd`, `styles.gd`, `recipes.gd`, `crests.gd`, `faces.gd`, `masks.gd` | Kits, logos, faces and goalies' masks. |
 | `ice.gd`, `goal.gd`, `stands.gd`, `HdArena.gd`, `HdScore.gd` | Ice effects, goals, the crowd, the arena, the scoreboard. |
 
 ## The front end (`frontend/`)

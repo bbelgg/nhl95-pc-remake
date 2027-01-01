@@ -2,47 +2,38 @@ class_name HdAssets
 extends RefCounted
 const BUILT := "res://build/hd-web/pack"      # what tools/web/pack-hd.py makes
 const PLAYERS := 3          # of the 3D model of the players: its gloves go with the grip in live.gd
-## Optional raw data, kept outside the PCK: a folder beside the desktop app or one that the
-## player installed (HdInstall.gd), a download in the browser (HdDownload.gd).
+## The pictures of the HD graphics, kept outside the game's own file (docs/HD.md): a folder in the macOS
+## app or beside another program, in the browser what HdDownload.gd has brought.
 static var root := location()
-## Logos of teams that the game has none for. The project keeps them outside the pack.
+## What the teams of NHL 1994-95 wear in place of their logos. The project keeps it outside the folder.
 static var logos := _logo_folder()
 static var stamp := ""
 static var verified := {}
-## The pack that players download (tools/web/pack-hd.py, version 3): without the painted pictures of the
+## What tools/web/pack-hd.py makes (version 3): without the painted pictures of the
 ## men that the live 3D players always cover, so it is no use without these.
 static var slim := false
 
 static func location() -> String:
 	if OS.has_feature("web"):
 		return "/hd_pack"   # in memory, apart from the saved games in user://
-	if of_project():
+	if OS.has_feature("editor"):   # a large one, or what tools/web/pack-hd.py makes
 		return ProjectSettings.globalize_path("res://hd_pack" if FileAccess.file_exists("res://hd_pack/manifest.json") else BUILT)
-	if FileAccess.file_exists("user://hd_pack/manifest.json"):
-		return ProjectSettings.globalize_path("user://hd_pack")
-	if OS.has_feature("editor"):
-		return ProjectSettings.globalize_path("res://hd_pack")
 	var folder := OS.get_executable_path().get_base_dir()
-	if OS.has_feature("macos") and folder.ends_with(".app/Contents/MacOS"):
-		folder = folder.get_base_dir().get_base_dir().get_base_dir()
+	if folder.ends_with(".app/Contents/MacOS"):
+		folder = folder.get_base_dir().path_join("Resources")
 	return folder.path_join("hd_pack")
 
-## A checkout that has a pack: a large one in hd_pack, or what tools/web/pack-hd.py makes
-static func of_project() -> bool:
-	return OS.has_feature("editor") and (FileAccess.file_exists("res://hd_pack/manifest.json") or FileAccess.file_exists(BUILT + "/manifest.json"))
+## Where the pictures of a roster pack may be (`kind`: "logos", "faces" or "masks"), the best first. Those of a pack
+## that came with the game are here, as pictures stay out of the game's own file.
+static func pictures(pack: RosterPacks.Pack, kind: String) -> Array:
+	return [pack.dir + kind, root + "/packs/%s/%s" % [pack.id, kind]]
+
+static func present() -> bool:
+	return FileAccess.file_exists(root + "/manifest.json")
 
 static func _logo_folder() -> String:
 	var own := ProjectSettings.globalize_path("res://private/logos")
 	return own if OS.has_feature("editor") and DirAccess.dir_exists_absolute(own) else root + "/logos"
-
-## A pack was installed or removed.
-static func refresh() -> void:
-	root = location()
-	logos = _logo_folder()
-	stamp = ""
-	slim = false
-	verified.clear()
-	preload("res://view/hd/faces.gd").refresh()
 
 ## The files are here and match their hashes. The pack also holds players.bin, which
 ## only tools/pack-stage5.gd reads.
@@ -71,8 +62,8 @@ static func available() -> bool:
 	slim = small
 	return true
 
-## The 3D model of the players (live.gd) that belongs to this pack. A pack of before 26 December
-## 2026 has none: it is left alone, and the graphics are classic until the new one is here.
+## The 3D model of the players (live.gd) that belongs to this pack. Without it the graphics
+## are classic.
 static func has_players(of: String) -> bool:
 	var file := root + "/live/manifest.json"
 	if not FileAccess.file_exists(file):
@@ -94,7 +85,7 @@ static func intact(file: String, digest: String) -> bool:
 		verified[file] = token
 	return true
 
-## A picture of the pack: the PNG by this name, or the WebP that a download has in its place
+## A picture by this name: the PNG, or the WebP that a build has in its place
 static func image(file: String) -> Image:
 	return Image.load_from_file(file if FileAccess.file_exists(file) else file.get_basename() + ".webp")
 
@@ -102,8 +93,8 @@ static func texture(file: String) -> Texture2D:
 	var picture := image(file)
 	return ImageTexture.create_from_image(picture) if picture else null
 
-const VERSIONS := [2.0, 3.0]        # (as JSON has them) of a pack made here, and of one to download
-## What a pack to download leaves out
+const VERSIONS := [2.0, 3.0]        # (as JSON has them) of the large pack, and of what a build has
+## What a build leaves out
 const PAINTED := ["art/bench.png", "bowl/bench-14-1.png", "bowl/bench-3-0.png", "bowl/crowd-3.png",
 	"shortstick/color0.png", "shortstick/color1.png", "shortstick/uv0.png", "shortstick/uv1.png"]
 

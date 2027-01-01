@@ -159,7 +159,8 @@ func sync(step: float, crowd) -> bool:
 		var puck: Vector2 = game.sprites[14].position * 5.0
 		for k in MEN:
 			var off: Vector2 = puck - crowd.floors[k]
-			var to_puck := clampf(atan2(off.y, maxf(off.x, 150.0)), -.8, .8)
+			# A head turns to his left above zero (live.gdshader): up the rink, for a man who faces the ice.
+			var to_puck := clampf(-atan2(off.y, maxf(off.x, 150.0)), -.8, .8)
 			if absf(to_puck - watched[k]) > .3:
 				watched[k] = to_puck
 	var poses: PackedByteArray = crowd.bowl.poses.slice(HdArena.FAN_COUNT)
@@ -225,8 +226,8 @@ func seat() -> bool:
 			var ink: ShaderMaterial = bodies[k].material_override
 			ink.set_shader_parameter("shirt_number", player.number)
 			ink.set_shader_parameter("build", Live.girth(Live.heft(player)))
-			ink.set_shader_parameter("visor", Live.wears_visor(player.full_name()))
-			Live.Faces.wear(ink, player.full_name())
+			ink.set_shader_parameter("visor", Live.wears_visor(player.full_name(), team.info))
+			Live.Faces.wear(ink, player.full_name(), team.info)
 			other = true
 		for k in empty:
 			# Nobody is left for it: the man who sat there is on the ice.

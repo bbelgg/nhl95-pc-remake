@@ -10,6 +10,9 @@ of this page is the plan for packs that players make, and nothing of it is built
 
 Packs of real seasons that the game makes by itself, such as NHL 86-87: [SEASON-PACKS-PLAN.md](SEASON-PACKS-PLAN.md).
 
+The tool that players make packs with, and the order in which it is built: [PACK-MAKER-PLAN.md](PACK-MAKER-PLAN.md). Where the two
+differ, that page is newer.
+
 ## The pack
 
 One zip with only data and pictures. Never scripts, scenes, resources or `.pck` files, which can
@@ -140,11 +143,11 @@ not show there. Transparent PNG, at least 512 pixels. `teams.json` can name anot
 Order: the pack's file, an add-on's file, for NHL 94-95 the logo of the original game, else no logo.
 
 Shown in HD on the chest, at centre ice, on the scoreboard and the goal card, and in the menus. The
-classic ice has no logo for new teams.
+classic graphics have small ones, which the game can make from the real ones (done, [PACKS.md](PACKS.md#logos-in-the-classic-graphics)).
 
 ## Faces
 
-Today a face belongs to a full name in small letters, in every set at once. In a pack it belongs to the player's ID:
+Since 2027-01-01 a pack can have faces by name and team ([PACKS.md](PACKS.md#files)); this is the later form. Without a pack a face belongs to a full name in small letters, in every set at once. In a pack it belongs to the player's ID:
 `faces/wayne-gretzky.png` (128x128, what is drawn on the head) and `wayne-gretzky-photo.png` (480x528, the goal card).
 
 - The game looks in the pack of the set first, then in add-ons for that set. A face is not
@@ -200,7 +203,7 @@ The suggestion is only a starting point: the player can change it when the leagu
 
 ## Safety
 
-- Only the known kinds of files, only inside the pack's folder (as `HdInstall.wanted` does).
+- Only the known kinds of files, only inside the pack's folder (`PackInstall`).
 - Limits on the number of files, their size unpacked and the size of pictures, checked before
   they are read.
 - Texts are shown as plain text.
@@ -282,8 +285,23 @@ data is used by a separate permission (`PROVENANCE.md`). So:
 5. Packs that players make: sets by ID everywhere, the template, the checks.
 6. The pack maker page, and packs in the browser.
 7. Later: real fixtures, play-offs by division, third jerseys, own sounds.
+8. Later: leagues of any size, see below.
+
+### Leagues of any size (roadmap)
+
+Tried on 1 January 2027: every size from 2 to 26 teams gives all teams the same number of games, and a league of each of the six
+packs, from 2 teams to all of them (26 at most), is played to a champion. What does not work yet:
+
+| | Now | What it takes |
+|---|---|---|
+| More than 26 teams, such as all 32 of NHL 26-27 | Refused | The league file has 26 places for teams (`PINFO`), and TEAMS.DB 28. Many loops and the calendar's pages count on it. Needs a file of our own beside the original's, and old leagues must still open. |
+| A long season with many teams | 1092 games in all, 84 a team: four games against each opponent fit up to 22 teams | The same file, and the numbers of play-off games, which begin after the season's |
+| Play-offs by conference or division, a length for each round | 2 to 16 teams by the overall table, one length for all | A bracket of our own. 32 teams would also need 16 from two conferences. |
+| Groups and a final, as in a world championship | Only one table | The same bracket |
+| The next season | The league ends with its champion | New rosters, ages and contracts: the largest part |
+
+The order that helps most: 32 teams, then play-offs by conference, then the rest.
 
 ## Open questions
 
 - May NHL 94-95 and SM-Liiga 92-93 be exported as a template? It would put others' data into packs that people share.
-- Should a league of 32 teams be possible one day? It decides how much of the league code is worth changing.

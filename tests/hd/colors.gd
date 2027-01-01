@@ -59,16 +59,31 @@ func logos():
     var kept=HdAssets.logos
     HdAssets.logos=ProjectSettings.globalize_path("res://tmp/hd-review/logos")
     DirAccess.make_dir_recursive_absolute(HdAssets.logos)
+    # Each pack has its logos in its own folder: here folders of the test's own.
+    var folders={}
+    var dirs={}
+    for pack in RosterPacks.all().values():
+        dirs[pack]=pack.dir
+        pack.dir=HdAssets.logos+"/"+pack.id+"/"
+        folders[pack.tag]=pack.dir+"logos/"
+        DirAccess.make_dir_recursive_absolute(folders[pack.tag])
+    var root=HdAssets.root
+    HdAssets.root=HdAssets.logos+"/none"
     for name in ["SM27-TAP","SM27-TAP-dark","SM27-HPK","SM94-HPK","NHL27-PIT","SM27-LUK","SM27-LUK-light"]:
         var mark=Image.create(40,20,false,Image.FORMAT_RGBA8)
         mark.fill_rect(Rect2i(4,4,30,10),Color.RED)
-        mark.save_png(HdAssets.logos+"/"+name+".png")
-    var broken=FileAccess.open(HdAssets.logos+"/INT-FIN.png",FileAccess.WRITE)
+        mark.save_png(folders[name.get_slice("-",0)]+name+".png")
+    var broken=FileAccess.open(folders["INT"]+"INT-FIN.png",FileAccess.WRITE)
     broken.store_string("no picture");broken.close()
     for row in [["SM27-TAP",false,"SM27-TAP"],["SM27-TAP",true,"SM27-TAP-dark"],["SM94-TAP",true,"SM27-TAP-dark"],
             ["SM94-HPK",true,"SM94-HPK"],["SM27-HPK",true,"SM27-HPK"],["NHL27-PIT",false,"NHL27-PIT"],["SM94-LUK",false,"SM27-LUK-light"],["SM27-LUK",true,"SM27-LUK"],["PIT",false,""],["SM27-KAR",false,""],["",false,""]]:
         var found=crests.find(row[0],row[1]).get_file().get_basename()
         check(found==row[2],"logo of %s is %s, not %s"%[row[0],found,row[2]])
+    # The clubs of 1994-95 have files of their own, which the same club in a pack wears too where the pack has none.
+    var classic_mark=Image.create(40,20,false,Image.FORMAT_RGBA8)
+    classic_mark.fill(Color.BLUE);classic_mark.save_png(HdAssets.logos+"/NHL95-PIT.png")
+    for row in [["","PIT","NHL95-PIT"],["NHL27-PIT","NHL27:PIT","NHL27-PIT"],["","BOS",""],["",""  ,""]]:
+        check(crests.own(row[0],row[1],true).get_file().get_basename()==row[2],"%s does not wear %s"%row.slice(1))
     # A club that is in both NHL sets keeps its old logo in the old one.
     for set_index in [0,3]:
         for team in RosterSets.exhibition_database(set_index).team_count():
@@ -90,14 +105,16 @@ func logos():
     print("The next errors, about a file that is not a PNG, are expected")
     check(crests.make("INT-FIN","INT:FIN",false,blank,null)==blank,"a broken logo is not blank")
     HdAssets.logos=kept
-    crests._cache.clear()
+    HdAssets.root=root
+    for pack in dirs:pack.dir=dirs[pack]
+    crests.forget()
     if FileAccess.file_exists(kept+"/NYR-chest-light.png"):
         for set_index in [0,3]:
             for team in RosterSets.exhibition_database(set_index).team_count():
                 for jersey in 2:
                     var pick=Wardrobe.pick(team,set_index,jersey)
                     var worn=crests.chest(pick[0],pick[1]==1,blank)
-                    check((worn!=blank)==(pick[0]=="NYR"),"the chest of %s in set %d"%[pick,set_index])
+                    check((worn!=blank)==(pick[0]=="NYR" or set_index==0 and (pick[0]=="WSH" or pick[0]=="PIT" and pick[1]==1)),"the chest of %s in set %d"%[pick,set_index])
 
 # The highlight of another game shows the teams of the database, not of the sets on the ice.
 func highlight():

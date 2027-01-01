@@ -117,6 +117,8 @@ static func forget() -> void:
 	_live = null
 	_live_root = "-"
 	_colors.clear()
+	_drawn.clear()
+	_palettes.clear()
 
 static func _model():
 	if not hd():

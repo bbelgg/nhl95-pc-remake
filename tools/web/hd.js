@@ -1,36 +1,65 @@
-// The HD graphics download of the browser build: window.nhl95Hd, driven by
+// The pictures of the HD graphics in the browser build: window.nhl95Hd, driven by
 // view/hd/HdDownload.gd. The page loads it before the engine starts.
 //
-// hd/index.json lists the pack's files in parts named by their SHA-256. The parts
-// are kept in the browser's cache storage: on disk, apart from the saved games, and
-// out of the game's memory. A stopped download goes on with the parts it lacks, and
-// a new pack brings only the parts that changed. The list of the last complete pack
-// stays until the new one is complete, so an update is told from a stopped download.
+// hd/index.json lists the files in parts named by their SHA-256, each file with the set it
+// belongs to: the shared ones, the faces of NHL 1994-95, the logos and the faces of each roster
+// pack (docs/HD.md). The game says which sets it wants, and their parts come in that order and
+// by themselves. They are kept in the browser's cache storage: on disk, apart from the saved
+// games, and out of the game's memory (shell.js asks the browser not to clear it). A new version brings only the parts that changed.
 'use strict';
 (function () {
 	const STORE = 'nhl95-hd';
 	const WORKERS = 4;
 	const TRIES = 4;
 	const STALL = 20000; // ms without a byte: the part is asked for again
+	const AGAIN = [5000, 10000, 20000, 40000, 60000]; // ms until a broken download goes on, longer each time
 	const at = (name) => new URL('hd/' + name, document.baseURI.split(/[?#]/)[0]).href;
 
 	let index = null;
-	let stop = null; // the AbortController of a running download
+	let sets = new Map(); // name -> { files: [path], parts: Map(part -> size), lacks: Set(part) }
+	let wanted = []; // the names of the sets that are to come, the first first
+	let busy = 0; // workers
+	let resting = null; // the timer of the next try, or true until the next visit
+	let fails = 0;
+	let settled = null; // what was wanted when the list was kept
+	const flying = new Map(); // part on its way -> its AbortController
 
-	// What the game reads. state: checking, absent (this site has no pack),
-	// unsupported, none, partial, loading, ready
+	// What the game reads. state: checking, absent (this site has no pictures), unsupported,
+	// ready (the list of them is here)
 	const hd = window.nhl95Hd = {
 		state: 'checking',
-		problem: '', // why the last download stopped: "", network, space
-		have: 0,
-		total: 0,
-		names: '', // the files of the pack, one on a line
+		problem: '', // why nothing comes now: "", network, space
 		mounting: '', // busy, done, failed
-		update: 0, // the bytes a newer pack adds to the complete one that is here
-		zip: 0, // the size of the pack as one file for the desktop game, 0 without it
 	};
 
-	// The bytes of a file of the pack. A connection that goes quiet is given up, as one that breaks.
+	// All of a set is kept here. So is one that the site does not have: nothing of it will come.
+	hd.here = (set) => !sets.has(set) || sets.get(set).lacks.size === 0;
+
+	// The files of a set, one on a line
+	hd.files = (set) => (sets.has(set) ? sets.get(set).files.join('\n') : '');
+
+	// How much of a set is here
+	hd.percent = function (set) {
+		if (hd.here(set)) {
+			return 100;
+		}
+		const { parts, lacks } = sets.get(set);
+		const sum = (names) => [...names].reduce((all, name) => all + parts.get(name), 0);
+		return Math.floor(100 * (1 - sum(lacks) / sum(parts.keys())));
+	};
+
+	// The sets to fetch, one on a line, the first first. Those that are no longer among them stop.
+	hd.want = function (names) {
+		wanted = names.split('\n').filter((name) => name !== '');
+		for (const [name, mine] of flying) {
+			if (!wanted.some((set) => sets.get(set)?.parts.has(name))) {
+				mine.abort();
+			}
+		}
+		go();
+	};
+
+	// A file of the site. A connection that goes quiet is given up, as one that breaks.
 	async function get(name, signal) {
 		const mine = new AbortController();
 		const stopped = () => mine.abort();
@@ -44,17 +73,26 @@
 				err.status = answer.status;
 				throw err;
 			}
+			const chunks = [];
+			let size = 0;
 			const reader = answer.body.getReader();
-			const got = [];
 			for (;;) {
 				const { done, value } = await reader.read();
 				if (done) {
-					return new Uint8Array(await new Blob(got).arrayBuffer());
+					break;
 				}
-				got.push(value);
 				clearTimeout(timer);
 				timer = setTimeout(stopped, STALL);
+				chunks.push(value);
+				size += value.length;
 			}
+			const data = new Uint8Array(size);
+			let end = 0;
+			for (const chunk of chunks) {
+				data.set(chunk, end);
+				end += chunk.length;
+			}
+			return data.buffer;
 		} catch (err) {
 			if (mine.signal.aborted && !signal?.aborted) {
 				const late = new Error('no answer for ' + STALL / 1000 + ' s');
@@ -68,34 +106,7 @@
 		}
 	}
 
-	const parts = () => {
-		const all = new Map();
-		for (const file of index.files) {
-			for (const [name, size] of file.parts) {
-				all.set(name, size);
-			}
-		}
-		return all;
-	};
-
-	// The kept pack was complete: all parts of its own list are here.
-	async function complete(store) {
-		const list = await store.match(at('index.json'));
-		if (!list) {
-			return false;
-		}
-		const kept = new Set((await store.keys()).map((request) => request.url));
-		return (await list.json()).files.every((file) => file.parts.every(([name]) => kept.has(at(name))));
-	}
-
-	async function missing(store, signal) {
-		const kept = new Set((await store.keys()).map((request) => request.url));
-		signal?.throwIfAborted();
-		const wanted = [...parts()].filter(([name]) => !kept.has(at(name)));
-		hd.have = hd.total - wanted.reduce((sum, part) => sum + part[1], 0);
-		return wanted;
-	}
-
+	// The list of the site, or the kept one when the site gives none
 	async function check() {
 		if (!window.caches || !window.crypto || !crypto.subtle || !window.DecompressionStream) {
 			hd.state = 'unsupported';
@@ -106,34 +117,89 @@
 		try {
 			answer = new Response(await get('index.json'));
 		} catch (err) {
-			// The site does not answer, or it has none now: a complete one here stays.
-			if (!err.status || await complete(store)) {
-				answer = await store.match(at('index.json'));
-			}
+			answer = await store.match(at('index.json'));
 		}
-		if (!answer) {
+		const list = answer ? await answer.json() : null;
+		if (!list || list.format !== 3) {
 			hd.state = 'absent';
 			return;
 		}
-		const copy = answer.clone();
-		index = await answer.json();
-		if (index.format !== 1 && index.format !== 2) {
-			hd.state = 'absent';
-			return;
-		}
-		hd.names = index.files.map((file) => file.path).join('\n');
-		hd.zip = index.zip ? index.zip[1] : 0;
-		hd.total = [...parts().values()].reduce((sum, size) => sum + size, 0);
-		const wanted = await missing(store);
-		hd.update = wanted.length > 0 && await complete(store) ? hd.total - hd.have : 0;
-		if (hd.have > 0 && hd.update === 0) {
-			// A full disk refuses it. The parts are here all the same.
-			await store.put(at('index.json'), copy).catch((err) => console.warn('HD graphics:', err));
-		}
-		hd.state = wanted.length === 0 ? 'ready' : (hd.have > 0 ? 'partial' : 'none');
+		index = list;
+		await count(store);
+		settled = null;
+		hd.state = 'ready';
+		go();
 	}
 
-	const hex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+	// What of each set is here
+	async function count(store) {
+		const kept = new Set((await store.keys()).map((request) => request.url));
+		const found = new Map();
+		for (const file of index.files) {
+			if (!found.has(file.set)) {
+				found.set(file.set, { files: [], parts: new Map(), lacks: new Set() });
+			}
+			const set = found.get(file.set);
+			set.files.push(file.path);
+			for (const [name, size] of file.parts) {
+				set.parts.set(name, size);
+				if (!kept.has(at(name))) {
+					set.lacks.add(name);
+				}
+			}
+		}
+		sets = found;
+	}
+
+	// The next part to fetch: [name, size]
+	function next() {
+		if (resting !== null || hd.state !== 'ready') {
+			return null;
+		}
+		for (const set of wanted) {
+			for (const name of sets.get(set)?.lacks ?? []) {
+				if (!flying.has(name)) {
+					return [name, sets.get(set).parts.get(name)];
+				}
+			}
+		}
+		return null;
+	}
+
+	function go() {
+		while (busy < WORKERS && next()) {
+			work();
+		}
+		if (busy === 0) {
+			settle().catch((err) => console.warn('HD graphics:', err));
+		}
+	}
+
+	async function work() {
+		busy++;
+		for (let one = next(); one; one = next()) {
+			const [name, size] = one;
+			const mine = new AbortController();
+			flying.set(name, mine);
+			try {
+				const store = await caches.open(STORE);
+				await part(store, name, size, mine.signal);
+				for (const set of sets.values()) {
+					set.lacks.delete(name);
+				}
+				hd.problem = '';
+				fails = 0;
+			} catch (err) {
+				if (!mine.signal.aborted) { // else nobody wants it any more
+					rest(err);
+				}
+			} finally {
+				flying.delete(name);
+			}
+		}
+		busy--;
+		go();
+	}
 
 	async function part(store, name, size, signal) {
 		for (let attempt = 1; ; attempt++) {
@@ -142,16 +208,11 @@
 				if (data.byteLength !== size || hex(await crypto.subtle.digest('SHA-256', data)) !== name) {
 					throw new Error('damaged part');
 				}
-				signal.throwIfAborted();
 				await store.put(at(name), new Response(data));
-				if (!signal.aborted) { // else the next start counts it
-					hd.have += size;
-				}
 				return;
 			} catch (err) {
-				err.gone = err.status === 404;
 				attempt += err.stalled ? 1 : 0; // it took its time already: half as many of these
-				if (signal.aborted || err.gone || err.name === 'QuotaExceededError' || attempt >= TRIES) {
+				if (signal.aborted || err.status === 404 || err.name === 'QuotaExceededError' || attempt >= TRIES) {
 					throw err;
 				}
 				await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
@@ -159,117 +220,63 @@
 		}
 	}
 
-	hd.start = async function (again) {
-		if (!['none', 'partial'].includes(hd.state)) {
+	const hex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+	// Something is in the way: on with it after a while, or on the next visit when the disk is full.
+	function rest(err) {
+		if (resting !== null) {
 			return;
 		}
-		hd.state = 'loading';
-		hd.problem = '';
-		const mine = stop = new AbortController();
-		try {
-			// Ask the browser not to clear it when the disk fills up. It may say no.
-			if (navigator.storage && navigator.storage.persist) {
-				navigator.storage.persist().catch(() => {});
-			}
-			const store = await caches.open(STORE);
-			const wanted = await missing(store, mine.signal);
-			mine.signal.throwIfAborted();
-			const list = () => store.put(at('index.json'), new Response(JSON.stringify(index)));
-			if (hd.update === 0) {
-				await list();
-			}
-			const work = async () => {
-				while (wanted.length > 0) {
-					mine.signal.throwIfAborted();
-					const [name, size] = wanted.shift();
-					await part(store, name, size, mine.signal);
-				}
-			};
-			const workers = Array.from({ length: WORKERS }, work);
-			try {
-				await Promise.all(workers);
-			} catch (err) {
-				mine.abort(); // one gave up: the others stop too
-				await Promise.allSettled(workers);
-				throw err;
-			}
-			// Cache writes can't be aborted. A pause or removal while the last
-			// part is being saved must still win, even if a new download started.
-			mine.signal.throwIfAborted();
-			await list();
-			mine.signal.throwIfAborted();
-			hd.update = 0;
-			// The parts of an older pack.
-			const kept = new Set([...parts().keys()].map(at).concat(at('index.json')));
-			for (const request of await store.keys()) {
-				mine.signal.throwIfAborted();
-				if (!kept.has(request.url)) {
-					await store.delete(request);
-				}
-			}
-			mine.signal.throwIfAborted();
-			stop = null;
-			hd.state = 'ready';
-		} catch (err) {
-			if (stop === mine) { // not paused or removed by the player
-				console.warn('HD download stopped:', err);
-				if (err.gone && again !== 'again') {
-					// The site got a new pack while this page was open: go on with its list.
-					stop = null;
-					hd.state = 'checking';
-					await check().catch(() => {
-						hd.state = 'partial';
-					});
-					await hd.start('again');
-					return;
-				}
-				hd.problem = err.name === 'QuotaExceededError' ? 'space' : 'network';
-				hd.state = hd.have > 0 ? 'partial' : 'none';
-				stop = null;
-			}
-		}
-	};
-
-	hd.pause = function () {
-		if (hd.state === 'loading') {
-			hd.state = hd.have > 0 ? 'partial' : 'none';
-			stop.abort();
-			stop = null;
-		}
-	};
-
-	hd.remove = async function () {
-		if (!['partial', 'loading', 'ready'].includes(hd.state)) {
+		console.warn('HD download stopped:', err);
+		if (err.name === 'QuotaExceededError') {
+			hd.problem = 'space';
+			resting = true;
 			return;
 		}
-		hd.state = 'checking';
-		if (stop) {
-			stop.abort();
-			stop = null;
+		// A part that is gone: the site has new pictures since this page was opened, so their list is read at once.
+		const gone = err.status === 404 && fails === 0;
+		hd.problem = gone ? '' : 'network';
+		resting = setTimeout(async () => {
+			if (err.status === 404) {
+				await check().catch((why) => console.warn('HD graphics:', why));
+			}
+			resting = null;
+			go();
+		}, gone ? 0 : AGAIN[Math.min(fails, AGAIN.length - 1)]);
+		fails++;
+	}
+
+	// When all that is wanted is here, this list takes the place of the older one, and the parts that only
+	// that one had go. Until then it still counts if the site does not answer.
+	async function settle() {
+		const now = wanted.join('\n');
+		if (now === '' || now === settled || !wanted.every(hd.here)) {
+			return;
 		}
-		await caches.delete(STORE);
-		hd.have = 0;
-		hd.update = 0;
-		hd.problem = '';
-		hd.state = 'none';
-	};
+		settled = now;
+		const store = await caches.open(STORE);
+		// A full disk refuses it. The parts are here all the same.
+		await store.put(at('index.json'), new Response(JSON.stringify(index)));
+		const kept = new Set([at('index.json')]);
+		for (const set of sets.values()) {
+			for (const name of set.parts.keys()) {
+				kept.add(at(name));
+			}
+		}
+		for (const request of await store.keys()) {
+			if (!kept.has(request.url)) {
+				await store.delete(request);
+			}
+		}
+	}
 
-	// The pack as a file of the player's own. The browser downloads it as usual.
-	hd.save = function () {
-		const link = document.createElement('a');
-		link.href = at(index.zip[0]);
-		link.download = index.zip[0];
-		link.click();
-	};
-
-	// Puts files of the pack where the game can open them. They take memory until the
-	// game deletes them.
+	// Puts files where the game can open them. They take memory until the page is closed.
 	hd.mount = async function (folder, names) {
 		hd.mounting = 'busy';
 		try {
 			const store = await caches.open(STORE);
-			const wanted = new Set(names.split('\n'));
-			for (const file of index.files.filter((entry) => wanted.has(entry.path))) {
+			const these = new Set(names.split('\n'));
+			for (const file of index.files.filter((entry) => these.has(entry.path))) {
 				let data = new Uint8Array(file.parts.reduce((sum, entry) => sum + entry[1], 0));
 				let end = 0;
 				for (const [name, size] of file.parts) {
@@ -289,8 +296,9 @@
 			hd.mounting = 'done';
 		} catch (err) {
 			console.warn('HD graphics not loaded:', err);
+			await count(await caches.open(STORE)).catch(() => {}); // the browser may have cleared some of it
 			hd.mounting = 'failed';
-			await check(); // the browser may have cleared some of it
+			go();
 		}
 	};
 

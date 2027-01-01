@@ -892,11 +892,11 @@ func run() -> int:
 			if await locker_input(_locker_action(key)) == 1:
 				return exit_hub()
 		var btn := pressed_button()
-		var logos := HdDownload.logos_came()
-		var offered := locker.offer_hd()
-		if locker.hd_moved() or logos or offered:
+		var pictures := HdDownload.arrived()
+		var packs := locker.packs_moved()
+		if locker.hd_moved() or packs or pictures:
 			view.sync(self)
-		if HdInstall.busy:             # what is pressed meanwhile is dropped, as LockerRoom.input does
+		if LockerRoom.installing():    # what is pressed meanwhile is dropped, as LockerRoom.input does
 			ui.pad_start = false
 			ui.poll()
 			await ui.frame()
@@ -1147,6 +1147,16 @@ func _switch_roster_set(side: int = 0) -> void:
 	st["team_pos"] = team_pos(teams, int(_set_team[s].get(Session.exhibition_set_for(s), old)))
 	rebuild_columns()
 
+## a roster pack came, went or was replaced: a side with a team from one reads it again, or has the original
+## set when it is gone. The other side keeps its lines
+func packs_changed() -> void:
+	for s in 2:
+		if RosterSets.is_generated_index(Session.exhibition_set_for(s)):
+			_set_team[s][Session.exhibition_set_for(s)] = lines_ed._le_team_id(s)
+			_switch_roster_set(s)
+	rebuild_columns()
+	save_exhibition()
+
 ## the Central Registry (CentralRegistryScreen): its page until it is left
 func open_registry() -> void:
 	const KEYS := {"north": MenuHub.UP, "south": MenuHub.DOWN, "west": MenuHub.LEFT, "east": MenuHub.RIGHT,
@@ -1371,7 +1381,7 @@ func _online_page() -> void:
 		if online.poll():
 			await _play_online()
 			_keep_page(online.lobby.by_code)
-		HdDownload.logos_came()    # (an invite link comes here before the front menu's own loop)
+		HdDownload.arrived()    # (an invite link comes here before the front menu's own loop)
 		fe.sheet.page(online.page())
 		var act: String = await fe.sheet.wait(1)
 		online.point(fe.sheet.pointed["row"])

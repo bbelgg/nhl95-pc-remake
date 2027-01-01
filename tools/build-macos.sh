@@ -13,14 +13,14 @@ godot="$("$root/tools/find-godot.sh")" || { echo "Godot 4 not found (set NHL_GOD
 out="$root/build/macos/NHL Hockey 95.app"
 mkdir -p "$root/build/macos"
 rm -rf "$out"
-for private in private/logos private/faces; do   # keep the private logos and photos out of the project
-	[ ! -d "$root/$private" ] || touch "$root/$private/.gdignore"
+for private in "$root"/private/{logos,faces,masks} "$root"/private/packs/*/{logos,faces,masks}; do   # keep the private logos and photos out of the project
+	[ ! -d "$private" ] || touch "$private/.gdignore"
 done
 "$godot" --headless --path "$root" --import >/dev/null 2>&1 || true
 "$godot" --headless --path "$root" --export-release "macOS" "$out"
-# The HD graphics, the same as players download. A fresh copy: files that the pack no longer has must not
-# stay behind.
+# The pictures of the HD graphics go inside (HdAssets.gd), and the app is signed again with them.
 python3 "$root/tools/web/pack-hd.py"
-rm -rf "$root/build/macos/hd_pack"
-cp -R "$root/build/hd-web/pack" "$root/build/macos/hd_pack"
+rm -rf "$root/build/macos/hd_pack"    # where they were before
+cp -R "$root/build/hd-web/pack" "$out/Contents/Resources/hd_pack"
+codesign --force --sign - --preserve-metadata=entitlements,flags "$out"
 echo "Built: $out"

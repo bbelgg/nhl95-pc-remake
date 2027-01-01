@@ -11,13 +11,10 @@ func paint(r: LockerRoom) -> void:
 			_title("NHL Hockey 95")
 			_list(760, 96, BIG)
 			_about(940, 700)
-		"season", "load", "extras", "hd":
-			_title({"hd": "HD graphics", "season": "Season", "load": "Load game", "extras": "Extras"}[room.page])
+		"season", "load", "extras", "packs":
+			_title({"packs": "Roster packs", "season": "Season", "load": "Load game", "extras": "Extras"}[room.page])
 			_list(1000, 78, 1.7)
 			_about(1140, TOP)
-		"hd_offer":
-			_title("Play in HD?")
-			_offer()
 		"match":
 			_title("Play a game")
 			_card(0, X, 846)
@@ -78,34 +75,26 @@ func _track(r: Dictionary, i: int, x: int, y: int, w: int, h: int, on: bool, sc:
 			_arrow(x0 + 790, y + h / 2, 1, c)
 			_hit(x0 + 330 * place + 165, y, 330 * (2 - place), h, "east", i)
 
-## what the selected row is about
+## what the selected row is about, with its `facts` ([[what, how much]]) in two columns
 func _about(x: int, y: int) -> void:
 	var r := room.current()
 	var text: String = room.note if room.note != "" else r.get("help", "")
-	if text == "":
+	var facts: Array = r.get("facts", []) if room.note == "" else []
+	if text == "" and facts.is_empty():
 		return
 	var w := MenuView.W - X - x
 	var at := v.rows_root.get_child_count()
-	var end := _wrapped(text, x + 28, y + 76, w - 56, SOFT, BODY)
+	var end := y + 76
+	for fact: Array in facts:
+		_text(fact[0], x + 28, end, SOFT, BODY)
+		_text(fact[1], x + w - 28 - v.tw(fact[1], BODY), end, MenuView.WHITE, BODY)
+		end += v.th(BODY) + 12
+	if text != "":
+		end = _wrapped(text, x + 28, end + (16 if facts else 0), w - 56, SOFT, BODY)
 	var head: String = room.note_head if room.note_head != "" else r["label"]
 	_text(v.elide_text(head, w - 56, 1.7), x + 28, y + 14, MenuView.WHITE, 1.7)
 	_rect(x, y - 16, w, end - y + 32, PANEL)
 	v.rows_root.move_child(v.rows_root.get_child(v.rows_root.get_child_count() - 1), at)
-
-## the first visit's page about the HD download: what it is, and the two answers under it
-func _offer() -> void:
-	const W := 1728
-	const PITCH := 78
-	var rows := room.rows()
-	var top := BAR_Y - 44 - rows.size() * PITCH
-	_rect(X - 16, TOP - 16, W + 32, top - 32 - TOP, PANEL)
-	var y := TOP + 14
-	for part in room.hd_offer_text():
-		_text(part[0], X + 24, y, MenuView.AMBER, 1.7)
-		y = _wrapped(part[1], X + 24, y + 56, W - 48, MenuView.WHITE, BODY) + 30
-	_rect(X - 16, top - 16, W + 32, rows.size() * PITCH + 32, PANEL)
-	for i in rows.size():
-		_row(rows[i], i, X, top + i * PITCH, W, PITCH, 1.7, i == room.sel)
 
 # ---------------------------------------------------------------------------------------------
 # the matchup

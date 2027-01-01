@@ -89,7 +89,6 @@ const parts = {
 		await plays(page);
 		await page.run('window.told = []; { const leave = nhl95Leave; window.nhl95Leave = (on) => { told.push(on); leave(on); }; } 0');
 		await sleep(1500);
-		await page.key('Escape', 27, { after: 500 });      // the HD offer, if there is one
 		await page.shot('menu');
 		await faceOff(page);
 		await until(() => page.run('told.at(-1) === true'), 30, 'the warning of a match');

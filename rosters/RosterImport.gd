@@ -83,7 +83,7 @@ const TEAM_MAP := [
 	{"code": "STL", "slot": 17, "abbr": "STL", "city": "St. Louis Blues", "name": "St. Louis", "logo": 17, "palette": 17},
 	{"code": "TBL", "slot": 19, "abbr": "TB",  "city": "Tampa Bay Lightning", "name": "Tampa Bay", "logo": 19, "palette": 19},
 	{"code": "TOR", "slot": 20, "abbr": "TOR", "city": "Toronto Maple Leafs", "name": "Toronto", "logo": 20, "palette": 20},
-	{"code": "UTA", "slot": 21, "abbr": "UTA", "city": "Utah Mammoths", "name": "Utah", "logo": -1, "palette": -1},
+	{"code": "UTA", "slot": 21, "abbr": "UTA", "city": "Utah Mammoth", "name": "Utah", "logo": -1, "palette": -1},
 ]
 
 const TEAM_RECORD := 0x2e8

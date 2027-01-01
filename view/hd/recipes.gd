@@ -25,9 +25,9 @@ static func apply(ink: ShaderMaterial, name: String, away: bool) -> bool:
     var parts := ["body_color", "sleeve_color", "arm_color", "trim_color", "secondary_color", "helmet_color", "pants_color", "sock_color"]
     for i in parts.size():
         ink.set_shader_parameter(parts[i], Color(kit[i]))
-    # Gloves match the pants. No yellow, orange or silver ones.
-    var gloves := Color(kit[6])
-    ink.set_shader_parameter("glove_color", gloves if gloves.get_luminance() < .3 else Color(DARK))
+    # A kit can tell the color of its gloves. Else they match the pants, without yellow, orange or silver ones.
+    var gloves := Color(kit[6]) if Color(kit[6]).get_luminance() < .3 else Color(DARK)
+    ink.set_shader_parameter("glove_color", Color(RosterPacks.kit(name).get("gloves", gloves)))
     ink.set_shader_parameter("yoke_end", .875)
     ink.set_shader_parameter("pad_color", Color(row[2]))
     ink.set_shader_parameter("road_jersey", away)

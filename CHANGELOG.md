@@ -112,6 +112,8 @@ Optional. G switches between HD and the classic graphics during a match. Online 
 began in HD.
 
 - **HD rink, kits and logos for all 98 teams** in the five roster sets (23 December).
+  The NHL 94-95 teams now have sharp logos from real files too, with their own version for the dark jersey, instead of the
+  original game's small pictures enlarged (1 January 2027).
 - **Players, goalies and the referee drawn live in 3D** (from 25 December). The stick follows the
   puck, and shots, saves, checks, falls and faceoffs have their own movements. Players differ in
   size by role and weight.
@@ -120,9 +122,11 @@ began in HD.
 - **Live benches, penalty boxes and Stanley Cup ceremony** (26 to 30 December).
 - **Real faces** (30 December) for 94 players, made from photos. The scorer's photo is on the goal
   card.
-- **Small download** (30 December). The browser version gets HD from the menu, about 10 MB. The
-  desktop game installs the same graphics from a zip file. Who sets the game up from its source gets
-  HD from the setup, without the added logos and faces (31 December).
+- **Real goalie masks** (1 January 2027). The best goalies of NHL 94-95, 86-87 and 95-96, ten or eleven of each season, wear their own masks,
+  made from photos, or the helmet and cage that they had. A roster pack can have masks of its own goalies.
+- **Part of the game** (1 January 2027). HD is on from the start, with a switch in Options > Screen & sound. There is no download
+  to choose or zip file to install. The browser version fetches the pictures by itself, 7 MB for NHL 94-95, and those of a roster
+  pack when you or your opponent first picks one of its teams.
 
 ### Menus and controllers
 
@@ -146,6 +150,15 @@ began in HD.
   are no longer part of the game itself and are installed beside it. The game on the site has all four. Without
   them the game offers NHL 94-95, and a league or saved game tells which pack it needs. Online, both players need
   the same version of a pack.
+- **Install roster packs in the game** (1 January 2027). Extras > Roster packs opens a pack's zip file, replaces an older version and
+  removes packs, on a computer and in the browser. Leagues and saved games tell which pack they need when it is gone.
+- **What a roster pack holds** (1 January 2027). Extras > Roster packs tells how many of a pack's teams have a logo and jerseys,
+  and how many of its players have statistics, a face or a goalie mask, such as "582/704".
+- **Faces in roster packs** (1 January 2027). With the HD graphics, a pack can have faces of its own players, for its teams only. So a
+  player can look younger in an older season. One whose only photo is small or from the side has it on the goal card, and the drawn
+  face on the ice. NHL 86-87, 95-96 and 26-27 have faces for most of their players.
+- **Logos of every team in the classic graphics** (1 January 2027). Teams of the roster packs now have a small logo in the style of
+  1994 at centre ice, on the scoreboard, and on the line-up and summary pages. Before, those that are not in NHL 94-95 had none.
 - **Jersey preview** (26 December). The menu shows a player in the jersey you choose. The choice
   itself was in the mod already, and now works online too.
 
@@ -188,8 +201,36 @@ In leagues and saved games (31 December):
 - Leaving a league or play-off game asks first, and league setup asks before it throws your choices away.
 - Letters such as ä and ö could not be typed in names. They are shown as a and o.
 
+With the HD graphics:
+
+- The glass along the bottom of the HD rink had no posts or top rail behind the goal. They now run the whole way across, and in
+  the corners the glass goes up the boards as it comes down them at the top, as in the original. It no longer turns the yellow strip
+  orange, and a thin rail goes along the sides up to the benches (1 January 2027).
+- The blue lines, the red line and the goal lines now go up the boards, and centre ice has its blue dot, as in the original.
+  The dot lies on top of the home team's logo, and the red line no longer runs through the logo (1 January 2027).
+- The blue behind the goal lines has round corners again, the referee's crease reaches the boards, and two pairs of faint red dashes
+  beside the centre circle are gone (1 January 2027).
+- Ten NHL 94-95 teams had wrong colors on some part of the jersey, such as Calgary's black pants and Detroit's red sleeves. They now
+  follow drawings of the real jerseys, and St. Louis's white jersey has only blue at the bottom (1 January 2027).
+- The players on the benches turned their heads away from the play: up the ice when the puck was down the ice, and the other way
+  round. They now follow the puck (1 January 2027).
+
 With the newer rosters (31 December):
 
+- Seventeen NHL 26-27 teams wore wrong or old jersey colors, such as Utah in blue and white instead of black. They now follow this
+  season's jerseys, home and away. So do Calgary and Chicago of NHL 86-87, thirteen teams of SM-Liiga 26-27, eleven of SM-Liiga 92-93,
+  and Canada, Finland, Russia and Switzerland. Utah's name is now Mammoth (1 January 2027).
+- NHL 26-27 players had empty statistics, and some of the best were rated as average, such as Connor Hellebuyck. The cards now show their
+  real 2025-26 season and play-offs, and the ratings follow their last three seasons. The same players have the same numbers in the
+  national teams. Statistics: MoneyPuck.com and Wikipedia (1 January 2027).
+- About half of the NHL 26-27 teams started their backup goalie, such as Boston and Dallas. The goalie with the most games now starts,
+  and in the national teams the best one (1 January 2027).
+- The other players of the national teams all had the same stick handling, 60. It is now estimated from their other ratings, the way
+  they go together in the original game (1 January 2027).
+- A team of a roster pack that keeps its 1994-95 logo had a small, coarse one with the HD graphics. It now has the
+  same as in NHL 94-95, and the Rangers their lettering (1 January 2027).
+- After an exhibition with a team of a roster pack, the summaries, scratches and statistics had the names of other teams and
+  players, those of NHL 94-95. The scoreboard could also have the 1994-95 logo of a club that looked different in its own season (1 January 2027).
 - Lines saved for a team were also offered to the team in the same place of every other roster set. Each team
   now has its own. "Use original lines" during a match brought back the lines of an NHL 94-95 team.
 - The announcer called teams of the newer rosters by the name of an NHL 94-95 team. He now names the clubs that

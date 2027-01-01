@@ -56,6 +56,22 @@ static func recover(dir: String) -> bool:
 		_drop_staged(dir.path_join(sub))
 	return true
 
+## A folder with all that is in it. Hidden files too: Finder leaves a .DS_Store in a folder that somebody looked
+## at, and the folder would stay. A link goes, not what it leads to.
+static func erase(path: String) -> void:
+	var dir := DirAccess.open(path) if DirAccess.dir_exists_absolute(path) else null
+	if dir == null:
+		return
+	dir.include_hidden = true
+	for name in dir.get_directories():
+		if dir.is_link(name):
+			dir.remove(name)
+		else:
+			erase(path.path_join(name))
+	for name in dir.get_files():
+		dir.remove(name)
+	DirAccess.remove_absolute(path)
+
 static func _drop_staged(dir: String) -> void:
 	var d := DirAccess.open(dir)
 	if d != null:

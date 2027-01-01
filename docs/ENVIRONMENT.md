@@ -112,9 +112,9 @@ straight away instead of the menus (view/App.gd), unless `NHL_FRONTEND` is set.
 |---|---|
 | `NHL95_WEB_ONLINE` | build-web.sh, deploy.sh: `1` offers Online in the menu, `0` does not. Default: `1` with a site of your own (`NHL95_SITE`), else `0`. |
 | `NHL95_WEB_STUN` | build-web.sh: the STUN server (host:port) that tells a browser its public address for "Play a friend", in a version without Online; `none` for no server. Default `stun.l.google.com:19302`. |
-| `NHL95_WEB_HD` | deploy.sh: `1` also publishes the HD graphics and the team logos, `0` takes them off the site. |
+| `NHL95_WEB_HD` | deploy.sh: `0` leaves the HD graphics, the team logos and the faces off the site. |
 | `NHL95_WEB_QUICK` | build-web.sh: `1` leaves out the compressed copies for the server. |
-| `NHL95_HD_FACES` | pack-hd.py: `0` leaves the players' faces from photos out of the HD download. |
+| `NHL95_HD_FACES` | pack-hd.py: `0` leaves the players' faces and the goalies' masks from photos out of the builds. |
 | `NHL95_SITE`, `NHL95_WEB_HOST`, `NHL95_WEB_KEY` | The address of the site, its server and the SSH key. From `private/site.env`, like the next one, `NHL95_ENGINE_DIR` and `LOBBY` (tools/web/site.env.example). |
 | `NHL95_LOBBY_FROM`, `NHL95_LOBBY_DIR` | install-lobby.sh: folders on the server, the one to take the lobby program from and the one to make. |
 | `NHL95_SITE_ENV` | Another file than `private/site.env`. |
@@ -123,6 +123,7 @@ straight away instead of the menus (view/App.gd), unless `NHL_FRONTEND` is set.
 | `NGINX` | tests/web/gate.mjs: the nginx program that runs the rules for real; without it they are only read. |
 | `LOBBY` | tests/web/online.mjs and direct.mjs: the lobby server's program (docs/ONLINE.md). Default `recomp-net-server` on `PATH`. |
 | `WEB` | tests/web/online.mjs, direct.mjs and code.mjs: another build of the page than build/web. |
+| `PACK` | tests/web/packs.mjs: the folder of the roster pack it tries with. Default: the first in `private/packs`. |
 | `HOST_PACK` | tests/web/online.mjs and direct.mjs: the pack the match server runs, instead of this source. |
 | `STUN` | tests/web/direct.mjs: the STUN server (host:port) of the `stun` scenario, instead of the site's. |
 | `LATE` | tests/web/code.mjs: after how many seconds the reply is pasted in its scenario `late`. Default 35. |

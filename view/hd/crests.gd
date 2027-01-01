@@ -1,8 +1,7 @@
 extends RefCounted
-# Build once during match preparation. A team's own file in the logos folder or in
-# its roster pack comes first: SM27-TAP.svg or .png, with SM27-TAP-dark for dark backgrounds and
+# Build once during match preparation. A team's own file in its roster pack comes first: SM27-TAP.svg or .png, with SM27-TAP-dark for dark backgrounds and
 # SM27-TAP-light for the others if it needs them. The 1994-95
-# teams have CTLOGO's full-size frontend marks, which use CTBKGD's palette and
+# teams have files too (NHL95-BOS), and without them CTLOGO's full-size frontend marks, which use CTBKGD's palette and
 # drawshape_remap transparency, including opaque black.
 static var _logos: Shpi
 static var _palette: PackedColorArray
@@ -10,6 +9,7 @@ static var _cache := {}
 static var _cloth: Image
 static var _cloth_id := -1
 const SIZE := Vector2i(256,192)
+const ORIGINAL := "NHL95-"   # the files of the 1994-95 clubs
 const EDGED := ["WSH"]   # game logos too dark for the scoreboard
 
 # `file` is a set and team code like SM27-TAP, and `name` the tag of a 1994-95 team.
@@ -24,7 +24,8 @@ static func make(file:String, name:String, on_dark:bool, source:Texture2D, fabri
                 _cloth.decompress()
             _cloth.clear_mipmaps()
             _cloth.resize(SIZE.x,SIZE.y,Image.INTERPOLATE_LANCZOS)
-    var path := find(file,on_dark)
+    var path := own(file,name,on_dark)
+    name = _original(name)
     var id := path if path != "" else name
     if not _cache.has(id):
         var mark := _read(path) if path != "" else null
@@ -36,7 +37,8 @@ static func make(file:String, name:String, on_dark:bool, source:Texture2D, fabri
 # The logo on the dark scoreboard.
 static func board(file:String, name:String, source:Texture2D, fabric:Texture2D) -> Texture2D:
     var plain := make(file,name,true,source,fabric)
-    if name not in EDGED or find(file,true) != "" or plain == source:
+    name = _original(name)
+    if name not in EDGED or own(file,name,true) != "" or plain == source:
         return plain
     var id := name+"-edged"
     if not _cache.has(id):
@@ -51,6 +53,9 @@ static func chest(name:String, on_dark:bool, logo:Texture2D) -> Texture2D:
     var id := "%s-chest-%d" % [name,int(on_dark)]
     if not _cache.has(id):
         var path := find(name.replace(":","-")+"-chest",on_dark)
+        # A club with a logo of its own has changed since 1994-95, and its chest too.
+        if path == "" and (":" not in name or find(name.replace(":","-"),on_dark) == ""):
+            path = find(_original(name).replace(":","-")+"-chest",on_dark)
         var mark := _open(path) if path != "" else null
         if mark:
             mark.fix_alpha_edges()
@@ -73,6 +78,16 @@ static func _edged(mark:Image) -> Image:
     result.blend_rect(mark,area,Vector2i(3,3))
     return result
 
+# New files came, or some went.
+static func forget() -> void:
+    _cache.clear()
+
+# The file of a club, or that of the 1994-95 club it is (NHL95-BOS), else "". Without one the
+# game's own small picture is enlarged.
+static func own(file:String, name:String, on_dark:bool) -> String:
+    var path := find(file,on_dark)
+    return path if path != "" or name == "" else find(ORIGINAL+_original(name),on_dark)
+
 # The best file for a team, or "". A pack can name another whose
 # logo a club without one wears (logos_also).
 static func find(file:String, on_dark:bool) -> String:
@@ -90,13 +105,22 @@ static func places(file:String) -> Array:
         return []
     var out := [HdAssets.logos.path_join(file)]
     for pack: RosterPacks.Pack in RosterPacks.all().values():
-        if file.ends_with("-chest"):
-            out.append(pack.dir+"logos/"+file)
-        elif file.begins_with(pack.tag+"-"):
-            out.append(pack.dir+"logos/"+file)
-            if pack.logos_also != "":
-                out.append(HdAssets.logos.path_join(pack.logos_also+file.trim_prefix(pack.tag)))
+        if file.ends_with("-chest") or file.begins_with(pack.tag+"-"):
+            out.append_array(HdAssets.pictures(pack,"logos").map(func(d:String)->String:return d.path_join(file)))
+        if file.begins_with(pack.tag+"-"):
+            HdDownload.shown(pack)
+            var other := also(pack)
+            if other:
+                var theirs := other.tag+file.trim_prefix(pack.tag)
+                out.append_array(HdAssets.pictures(other,"logos").map(func(d:String)->String:return d.path_join(theirs)))
     return out
+
+# The pack whose logos the clubs of this one may wear, null without one
+static func also(pack:RosterPacks.Pack) -> RosterPacks.Pack:
+    for other: RosterPacks.Pack in RosterPacks.all().values() if pack.logos_also != "" else []:
+        if other.tag == pack.logos_also:
+            return other
+    return null
 
 static func _read(path:String) -> Image:
     var img := _open(path)
@@ -120,6 +144,14 @@ static func _open(path:String) -> Image:
         return null
     img.convert(Image.FORMAT_RGBA8)
     return img
+
+# A team of a pack that is as in 1994-95 (NHL87:BOS) has the logo of the game's own team too.
+static func _original(name:String) -> String:
+    for pack: RosterPacks.Pack in RosterPacks.all().values() if ":" in name else []:
+        for team: Dictionary in pack.teams if name.begins_with(pack.tag+":") else []:
+            if team.code == name.get_slice(":",1) and team.original >= 0:
+                return preload("res://view/hd/styles.gd").KITS.keys()[team.original]
+    return name
 
 static func _mark(tag:String) -> Image:
     if not _logos:

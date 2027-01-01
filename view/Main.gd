@@ -202,7 +202,6 @@ func _ready() -> void:
 	hd_glass = Sprite2D.new()
 	hd_glass.visible = false
 	hd_glass.centered = false
-	hd_glass.position = Vector2(0, 546)
 	hd_glass.z_index = 4000
 	hd_glass.scale = HdPack.UNIT
 	hd_glass.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -1303,10 +1302,16 @@ func apply_art() -> void:
 	center_crest.visible = active
 	hd_glass.visible = active
 	hd_glass.texture = hd.glass if active else null
+	if active and hd.glass != null:
+		hd_glass.position = Vector2(0, HdArena.NEAR_END - hd.glass.get_height()) * HdPack.UNIT
 	if active:
 		center_crest.texture = hd.ice if hd.ice != null else hd.crests[0]
 		# Frost just the ice crest, keeping the shirt and HUD textures at full strength.
-		center_crest.modulate.a = 0.48 if hd.bowl != null else 1.0
+		if center_crest.material == null:
+			var frosted := ShaderMaterial.new()
+			frosted.shader = preload("res://view/hd/ice_crest.gdshader")
+			center_crest.material = frosted
+		center_crest.material.set_shader_parameter("frost", 0.52 if hd.bowl != null else 0.0)
 		center_crest.scale = Vector2(46, 30) / center_crest.texture.get_size()
 	if hd != null and hd.bowl != null:
 		hd.bowl.attach(world, active)
@@ -2054,16 +2059,10 @@ func _team_view(home: int, away: int, logo: int, set_h := set_home, set_a := set
 	if rink_bank != null:
 		var shape := rink_bank.find("rink")
 		if shape != null and shape.is_image():
-			var generated_home := RosterSets.is_generated_index(set_h)
-			var tile := RosterSets.logo_index(src_h if src_h >= 0 else home, set_h) if generated_home else clampi(logo, 0, Tables.rink_tile_names.size() - 1)
-			if tile >= 0:
-				tile = tile if generated_home else clampi(tile, 0, Tables.rink_tile_names.size() - 1)
-				var base := Tables.rink_tile_names[tile].strip_edges()
-				var img := RinkTiles.compose(shape, GameFiles.read_raw(base + ".til"), GameFiles.read_raw(base + ".map"), tile, palette.colors)
-				rink.texture = ImageTexture.create_from_image(img)
-			else:
-				var img := RinkTiles.compose(shape, PackedByteArray(), PackedByteArray(), -1, palette.colors)
-				rink.texture = ImageTexture.create_from_image(img)
+			var of_pack := RosterSets.is_generated_index(set_h)
+			var whose := (src_h if src_h >= 0 else home) if of_pack else clampi(logo, 0, Tables.rink_tile_names.size() - 1)
+			rink.texture = ImageTexture.create_from_image(ClassicLogos.rink(shape, GameFiles, whose,
+				set_h if of_pack else RosterSets.ORIGINAL, palette.colors))
 	classic_rink = rink.texture
 	if hud != null:
 		hud.palette = palette

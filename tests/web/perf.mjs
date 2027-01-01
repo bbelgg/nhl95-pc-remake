@@ -18,6 +18,8 @@ const server = await serve({ web });
 const browser = await browse(out, [...(args.includes('--free') ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []),
 	`--window-size=${width},${height}`, `--force-device-scale-factor=${dpr}`]);
 const { profile } = browser;
+// (a browser that cannot keep the pictures of the HD graphics)
+const noHd = classic ? 'delete window.DecompressionStream;' : '';
 // (looks more often than the other tests: it measures)
 const until = async (test, most, what) => {
 	for (const end = Date.now() + most * 1000; Date.now() < end; await sleep(50)) {
@@ -73,7 +75,7 @@ const spread = (all) => {
 	return { mean: +(all.reduce((a, b) => a + b, 0) / (all.length || 1)).toFixed(2), p50: at(.5), p95: at(.95), p99: at(.99), max: at(1) };
 };
 try {
-	const page = await browser.visitor({ width, height, before: meter });
+	const page = await browser.visitor({ width, height, before: meter + noHd });
 	const { lines, send, run } = page;
 	const press = (key, code, wv, text) => page.key(key, wv, { text });
 	const memory = () => {
@@ -93,13 +95,11 @@ try {
 	};
 	await open();
 	if (!classic) {
-		await run('void nhl95Hd.start()');
-		await until(() => run('nhl95Hd.state === "ready"'), 60, 'the pack');
+		await until(() => run('nhl95Hd.here("core") && nhl95Hd.here("nhl9495")'), 90, 'the HD graphics');
 		await open();
 	}
 	await until(() => lines.some((l) => l.includes('PERF')), 60, 'the game');
 	await sleep(3000);
-	if (classic) { await press('Escape', 'Escape', 27); await sleep(500); }
 	const pressed = Date.now();
 	await faceOff(page);
 	// The match draws its first pictures: many draws a picture, several in a row without a stop.

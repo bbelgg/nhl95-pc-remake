@@ -26,7 +26,10 @@ void fragment(){
     c=mix(c,paint*(.55+.55*low),wall);
     // The crease keeps its blue, scratches and all.
     float top=UV.y<.5 ? UV.y-.1487 : .9345-UV.y;
-    float crease=max(step(length(vec2((UV.x-.5)/.1005,top/.0455)),1.)*step(0.,top),step(abs(UV.x-.5),.0605)*step(abs(top+.008),.0092));
+    // Behind the goal line it is a box with two round corners, in pixels of the picture.
+    vec2 box=vec2(abs(UV.x-.5)*1920.,-top*2960.);
+    float behind=step(length(max(box-vec2(92.,30.),vec2(0.))/vec2(25.,21.)),1.)*step(-4.,box.y);
+    float crease=max(step(length(vec2((UV.x-.5)/.1005,top/.0455)),1.)*step(0.,top),behind);
     ice*=1.-crease;
     float grey=dot(c,vec3(.30,.55,.15));
     vec3 white=mix(vec3(grey),c,.34);
@@ -36,7 +39,7 @@ void fragment(){
     // The L marks at the four end dots, in rink feet from the dot.
     vec2 foot=vec2(abs(UV.x-.5)-.25,UV.y-(UV.y<.5 ? .2298 : .853))*vec2(127.,300.);
     vec2 q=abs(foot);
-    vec2 px=fwidth(foot)*.6;
+    vec2 px=fwidth(UV)*vec2(127.,300.)*.6;      // (not of foot, which jumps in the middle of the rink)
     float across=(1.-smoothstep(.13,.13+px.y,abs(q.y-2.1)))*smoothstep(.8-px.x,.8,q.x)*(1.-smoothstep(3.8,3.8+px.x,q.x));
     float up=(1.-smoothstep(.11,.11+px.x,abs(q.x-.92)))*smoothstep(2.-px.y,2.,q.y)*(1.-smoothstep(5.,5.+px.y,q.y));
     c=mix(c,vec3(.87,.31,.37),max(across,up)*.92);

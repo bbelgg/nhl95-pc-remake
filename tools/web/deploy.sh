@@ -34,11 +34,11 @@ remote() {
   "${SSH[@]}" bash -s <<< "$2"
 }
 
-for f in index.html index.js shell.js hd.js screen.js code.js index.wasm index.pck index.wasm.gz index.pck.gz version.json; do
+for f in index.html index.js shell.js hd.js screen.js code.js packs.js index.wasm index.pck index.wasm.gz index.pck.gz version.json; do
   [ -f "$build/$f" ] || refuse "missing $build/$f (run tools/build-web.sh)"
 done
-if [ "${NHL95_WEB_HD:-0}" = 1 ] && [ ! -f "$build/hd/index.json" ]; then
-  refuse "NHL95_WEB_HD=1, but the build has no HD graphics (build/web/hd/index.json): build with hd_pack/ there, or the players lose them."
+if [ "${NHL95_WEB_HD:-1}" = 1 ] && [ ! -f "$build/hd/index.json" ]; then
+  refuse "the build has no HD graphics (build/web/hd/index.json): run tools/build-web.sh again, or NHL95_WEB_HD=0 for a site without them."
 fi
 # The menu offers Online by what the page was built with.
 online="$([ "${NHL95_WEB_ONLINE:-1}" = 1 ] && echo yes || echo no)"
@@ -49,14 +49,6 @@ game="$("$root/tools/web/version.sh" get "$build/version.json" game_version 2>/d
 
 remote "the site has its invite check" "grep -q 'nhl95_member = \"\"' /etc/nginx/sites-enabled/nhl95-web" \
   || { echo "deploy: the site has no invite check: run tools/web/install-site.sh first" >&2; exit 1; }
-# Without this the players who have the HD graphics would lose them.
-if [ -z "${NHL95_WEB_HD:-}" ]; then
-  remote "the site does not offer the HD graphics now (else NHL95_WEB_HD must say what happens to them)" \
-    "[ ! -f /opt/nhl95-web/current/hd/index.json ]" || {
-    echo "deploy: the site offers the HD graphics now. Run this with NHL95_WEB_HD=1 to keep them, or NHL95_WEB_HD=0 to take them off." >&2
-    exit 1
-  }
-fi
 [ -z "$check" ] || exit "${refused:-0}"
 remote "the match server's pack is of the same game version" "set -eu
 v=/opt/nhl95-server/nhl95.version.json
@@ -67,8 +59,8 @@ grep -q '\"game_version\": \"$game\"' \$v" \
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 rel="/opt/nhl95-web/releases/$stamp"
 # nginx serves the .br copies to browsers that take Brotli (brotli_static) and .gz to the rest
-hd=(--exclude ./hd)
-[ "${NHL95_WEB_HD:-0}" = 1 ] && hd=()
+hd=()
+[ "${NHL95_WEB_HD:-1}" = 1 ] || hd=(--exclude ./hd)
 # A file that did not change keeps its time, which nginx makes the ETag of: nobody downloads it again.
 # A copy that fails is taken away.
 unpack="set -e; T=\$(mktemp -d)

@@ -33,19 +33,9 @@ const EXTRAS := [
 	["mod_credits", "Mod credits", "The people behind this version, and the licences."],
 ]
 
-## first under Extras, except in a browser whose site has no HD graphics
-const HD := ["hd", "HD graphics", "Redrawn players, ice and arena, and more team logos."]
-const HD_PLACE := "Extras > HD graphics"
+const PACKS := ["packs", "Roster packs", "More teams, leagues and seasons, from files that others share."]
 
-## the first visit's page about the HD download: heading, text (%s: its size, HD_PLACE)
-const HD_OFFER := [
-	["Same game, new look", "HD adds redrawn players, ice, arenas and team logos. The controls and gameplay stay the same. Online, each player can choose HD or classic."],
-	["Play while you download", "This browser saves the %s pack for future visits. Play in classic now. Once the download finishes, your next match starts in HD."],
-	["Change your mind anytime", "Go to %s to download later, pause or resume a download, switch back to classic or remove the pack."],
-]
-
-## the pages of Options: title, the column of FrontMenu it shows (0 settings, 1 home, 2 away), and
-## which settings. The rows under Goalie Rebounds come and go with it and all belong to Goalies.
+const SCREEN := "Screen & sound"
 const TABS := [
 	["Rules", 0, ["Period Length", "Penalties", "Offsides", "Two Line Pass", "Line Changes", "Injuries"]],
 	["Speed", 0, ["Speed", "Shot Power", "Pass Speed", "Over Glass Shots"]],
@@ -56,7 +46,7 @@ const TABS := [
 		"Drop Pass", "Pass Hesitation", "Shot Hesitation", "Edit Lines"]],
 	["Away team", 2, ["Set", "Team", "Jersey", "Cursor", "Position Lock", "Player", "Goalie", "Skaters",
 		"Drop Pass", "Pass Hesitation", "Shot Hesitation", "Edit Lines"]],
-	["Screen & sound", 0, ["Camera", "Music", "Sound", "Digitized Speech"]],
+	[SCREEN, 0, ["Camera", "Music", "Sound", "Digitized Speech"]],
 ]
 
 ## what a setting is called and what it does (shared with the pause menu)
@@ -66,8 +56,10 @@ const EDIT_LINES := "Edit Lines"
 const CONTROLLER_ROW := 3          # of FrontMenu.team_entries; here it is the matchup's side picking
 const MAX_TOKENS := 4              # controllers shown on the matchup
 
+const Faces := preload("res://view/hd/faces.gd")
+
 var fm: FrontMenu
-var page := "hub"                  # "hub", "match", "season", "load", "options", "extras", "hd", "hd_offer", "lines"
+var page := "hub"                  # "hub", "match", "season", "load", "options", "extras", "packs", "lines"
 var sel := 0                       # the selected row
 var tab := 0                       # Options: the page
 var side := 0                      # Edit lines: the team, 0 home
@@ -77,6 +69,7 @@ var note := ""                     # what the last press did, until the next one
 var note_head := ""                # its heading, "" the selected row's
 var _when := {}                    # when each save was written, read from the disk once a visit
 var _hd_seen := []                 # what the HD page shows
+var _packs_seen := []              # what the page of the roster packs shows
 var tokens: PackedStringArray = [] # the controllers that can take a side
 var here := {}                     # profile name -> it can play now: true its pad is connected, false by its keys
 
@@ -98,11 +91,9 @@ func rows() -> Array:
 		"hub":
 			var out := HUB.filter(func(h): return {"online": online, "friend": friend and not online}.get(h[0], true)).map(func(h): return row("go", h[0], h[1], "", h[2]))
 			out[0]["help"] += "\n%s - %s" % [team_name(0), team_name(1)]
-			if _has_hd():
-				out[-1]["help"] = "HD graphics, h" + out[-1]["help"].substr(1)
 			return out
 		"extras":
-			return (([HD] if _has_hd() else []) + EXTRAS).map(func(h): return row("go", h[0], h[1], "", h[2]))
+			return ([PACKS] + EXTRAS).map(func(h): return row("go", h[0], h[1], "", h[2]))
 		"match":
 			return _match_rows()
 		"options":
@@ -111,10 +102,8 @@ func rows() -> Array:
 			return _season_rows()
 		"load":
 			return _load_rows()
-		"hd":
-			return _hd_rows()
-		"hd_offer":
-			return [row("go", "hd_yes", "Download HD graphics", _hd_size(), ""), row("go", "hd_no", "Keep classic graphics", "", "")]
+		"packs":
+			return _pack_rows()
 	return []
 
 func _match_rows() -> Array:
@@ -146,6 +135,8 @@ func _option_rows() -> Array:
 		var e: MenuHub.Entry = entries[at]
 		var value := e.values[clampi(e.value, 0, e.values.size() - 1)]
 		out.append(row("value", name, about[0], SettingText.value_of(name, value), about[1], e.enabled, at))
+	if TABS[tab][0] == SCREEN:
+		out.append(_hd_row())
 	return out
 
 ## a setting's place in its FrontMenu column, -1 when it is not there now
@@ -188,106 +179,136 @@ func _saved_row(i: int, before: String) -> Dictionary:
 		help = (help + "\nOpening it takes it off the list. Save again to keep it.").strip_edges()
 	return row("go", "saved", before + str(s["name"]), ["Game", "Playoffs", "League"][kind], help, true, i)
 
-func _has_hd() -> bool:
-	return HdDownload.state() != "" or not OS.has_feature("web")
-
-func _hd_size() -> String:
-	return "%d MB" % HdDownload.megabytes() if HdDownload.state() != "" else ""
-
-## suggests the HD download to a new player of the browser version, once the hub is free; true
-## when the page has just opened
-func offer_hd() -> bool:
-	if page != "hub" or not ask.is_empty() or not HdDownload.offer_due():
-		return false
-	go("hd_offer")
-	return true
-
-## [[heading, text]] of that page
-func hd_offer_text() -> Array:
-	return [[HD_OFFER[0][0], HD_OFFER[0][1] if online else HD_OFFER[0][1].get_slice(" Online,", 0)], [HD_OFFER[1][0], HD_OFFER[1][1] % _hd_size()], [HD_OFFER[2][0], HD_OFFER[2][1] % HD_PLACE]]
-
-## the answer to it. Leaving the page is "Not now"
-func _answer_offer(yes: bool) -> void:
-	HdDownload.set_offered()
-	if yes:
-		HdDownload.start()
-	back()
-	note_head = HD[1]
-	note = "Downloading HD graphics. You can play now or check progress in %s." % HD_PLACE if yes \
-		else "Classic graphics selected. You can download HD later in %s." % HD_PLACE
-
-func _hd_rows() -> Array:
+## the switch of the HD graphics (view/hd/HdDownload.gd), among the settings of the screen
+func _hd_row() -> Dictionary:
 	_hd_seen = _hd_now()
-	if HdDownload.state() == "":
-		return _hd_desktop_rows()
-	var out := _hd_browser_rows()
-	if HdDownload.zip_megabytes() > 0:
-		out.append(row("go", "hd_zip", "Get it for the desktop game", "%d MB" % HdDownload.zip_megabytes(),
-			"Saves a zip file. Open it in the desktop game: Extras > HD graphics."))
-	return out
-
-## the desktop's HD graphics (view/hd/HdInstall.gd)
-func _hd_desktop_rows() -> Array:
-	if HdInstall.busy:
-		return [row("text", "", "Installing ...", "%d %%" % HdInstall.done, "", false)]
-	var out := []
-	var old := HdInstall.old()
-	var here := HdInstall.present() and not old
-	if here:
-		out.append(_hd_switch())
-	if HdInstall.possible():
-		var trouble: String = {"file": "That is not the HD graphics file. Open nhl95-hd.zip.",
-			"damaged": "The file is damaged or not complete. Download it again.",
-			"version": "The file is for another version of the game. Download it again.",
-			"space": "It could not be saved. Check that the disk has 150 MB free.",
-			"dialog": "No file window here. Unpack the zip beside the game, as the folder hd_pack."}.get(HdInstall.problem, "")
-		out.append(row("go", "hd_open", "Install the new zip file" if old else ("Install another zip file" if here else "Install from a zip file"), "", trouble if trouble != ""
-			else "The HD graphics here are too old for this version. Get the new nhl95-hd.zip from the browser version." if old
-			else "Get nhl95-hd.zip from the browser version: Extras > HD graphics."))
-	if HdInstall.installed():
-		out.append(row("go", "hd_remove", "Remove the HD graphics", "", "Frees the space. Matches go back to the classic graphics."))
-	return out
-
-func _hd_switch() -> Dictionary:
-	return row("value", "hd_on", "HD graphics", "On" if HdDownload.wanted() else "Off", "From the next match. In a match, G compares the two.")
-
-## the browser's HD graphics (view/hd/HdDownload.gd)
-func _hd_browser_rows() -> Array:
-	var state := HdDownload.state()
-	var size := _hd_size()
-	var done := "%d %%" % HdDownload.percent() if state != "" else ""
-	var trouble: String = {"space": "This browser has no room for it. Free some disk space and try again.",
-		"network": "The download stopped. Check the connection and continue."}.get(HdDownload.problem() if state != "" else "", "")
-	var remove := row("go", "hd_remove", "Remove the download", size, "Frees the space. Matches go back to the classic graphics.")
-	match state:
-		"none":
-			return [row("go", "hd_start", "Download", size, trouble if trouble != "" else "The classic graphics stay until it is complete. You can play while it downloads.")]
-		"loading":
-			return [row("go", "hd_pause", "Pause", done, "%s downloaded of %s. You can go back and play." % [done, size])]
-		"partial":
-			return [row("go", "hd_start", "Continue", done, trouble if trouble != "" else "%s downloaded of %s." % [done, size]), remove]
-		"ready":
-			return [_hd_switch(), remove]
-		"unsupported":
-			return [row("text", "", "Not in this browser", "", "It cannot show the HD graphics. Try a current Chrome, Edge, Firefox or Safari.", false)]
-	return [row("text", "", "Checking ...", "", "", false)]
+	var on: bool = _hd_seen[0]
+	var help := "Redrawn players, ice and arena, from the next match. In a match, G compares the two."
+	if not HdDownload.possible():
+		return row("value", "hd_on", "HD graphics", "Off", "This copy of the game came without them." if HdDownload.supported()
+			else "This browser cannot show them. Try a current Chrome, Edge, Firefox or Safari.", false)
+	if on and _hd_seen[2] == "space":
+		help = "This browser has no room for them, so matches are in the classic graphics. Free some disk space and open the page again."
+	elif on and _hd_seen[1] < 100:
+		help = "%d %% is here. Matches are in the classic graphics until the rest has come." % _hd_seen[1]
+		if _hd_seen[2] == "network":
+			help += " The connection stopped. It goes on by itself."
+	return row("value", "hd_on", "HD graphics", "On" if on else "Off", help)
 
 func _hd_now() -> Array:
-	var state := HdDownload.state()
-	if state == "":
-		return [HdInstall.busy, HdInstall.done, HdInstall.problem, HdAssets.root]
-	return [state, HdDownload.percent()]
+	return [HdDownload.wanted(), HdDownload.percent(), HdDownload.problem()]
 
-## the download or the installation moved on since the page was painted
-func hd_moved() -> bool:
-	HdInstall.begin(page == "hd")
-	if page != "hd" or _hd_seen == _hd_now():
+## something is being installed: a few seconds in which nothing else may happen
+static func installing() -> bool:
+	return PackInstall.busy
+
+## the roster packs that are here, and the player's own to remove (rosters/PackInstall.gd)
+func _pack_rows() -> Array:
+	_packs_seen = _packs_now()
+	if PackInstall.busy:
+		return [row("text", "", "Installing ...", "", "", false)]
+	var trouble := _pack_trouble()
+	var out := [row("go", "pack_open", "Install from a zip file", "", trouble if trouble != ""
+		else "Open the zip file of a pack. A newer version of a pack that you have takes its place.")]
+	for pack: RosterPacks.Pack in RosterPacks.all().values():
+		var own := PackInstall.is_own(pack)
+		var shows := "Faces and goalie masks show with the HD graphics." if ["faces", "masks"].any(func(k): return pack.contents.get(k, [0])[0] > 0) else ""
+		out.append(row("go" if own else "text", "pack" if own else "pack_info", pack.name, "%d teams" % pack.teams.size(),
+			(shows + (" Select it to remove it." if own else "")).strip_edges(), true, pack.number))
+		out[-1]["facts"] = pack_facts(pack)
+	var broken := PackInstall.broken()
+	for i in broken.size():
+		var dir: String = broken.keys()[i]
+		out.append(row("go", "pack_broken", dir.trim_suffix("/").get_file(), "Not usable", "What is wrong: %s. Select it to remove it." % broken[dir], true, i))
+	return out
+
+## [[what, how much]] of a pack, for the panel beside the list
+static func pack_facts(pack: RosterPacks.Pack) -> Array:
+	var out := [["Version", str(pack.version)]]
+	if pack.contents.has("statistics"):
+		out.append(["Players", str(pack.contents["statistics"][1])])
+	var names := {"logos": "Logos", "jerseys": "Jerseys", "statistics": "Statistics", "faces": "Player faces", "masks": "Goalie masks"}
+	for kind: String in pack.contents:
+		out.append([names[kind], "%d/%d" % pack.contents[kind]])
+	return out
+
+func _pack_trouble() -> String:
+	var words: String = {"file": "That is not a roster pack. Open the zip file of a pack.",
+		"big": "The file is too large for a roster pack.",
+		"damaged": "The file is damaged or not complete: %s. Download it again.",
+		"picture": "A picture in the pack cannot be used: %s.",
+		"unfit": "This pack cannot be used: %s.",
+		"own": "%s came with the game. It cannot be replaced here.",
+		"number": "It has the same set number as %s. Only one of the two can be here.",
+		"space": "It could not be saved. Check that the disk has free space.",
+		"dialog": "No file window here. Unpack the zip into the folder packs of the game's saved files.",
+		"key": "Press Enter or click here. A browser opens files only for a key or the mouse."}.get(PackInstall.problem, "")
+	return words % PackInstall.detail if "%s" in words else words
+
+func _packs_now() -> Array:
+	return [PackInstall.busy, PackInstall.problem, PackInstall.detail]
+
+## the installation of a pack moved on since the page was painted
+func packs_moved() -> bool:
+	PackInstall.begin(page == "packs")
+	if page != "packs" or _packs_seen == _packs_now():
 		return false
-	if HdDownload.state() == "" and not HdInstall.busy:
-		MenuPaint.forget_logos()
-		KitPreview.forget()
+	if not PackInstall.busy and _packs_seen[0]:
+		_packs_changed()
+		var done := PackInstall.last
+		if not done.is_empty():
+			note_head = done["name"]
+			note = "Installed. Choose its teams in Play a game, or make a league of them." if done["before"] < 0 \
+				else "Version %d has taken the place of version %d. Leagues go on with the players they have." % [done["version"], done["before"]]
+			var waiting := _pack_saves(done["number"]) if done["other"] else PackedStringArray()
+			if not waiting.is_empty():
+				note += " Saved with the old one, and need it to go on: %s." % _some(waiting)
 	clamp_sel()
 	return true
+
+func _packs_changed() -> void:
+	MenuPaint.forget_logos()
+	ClassicLogos.forget()
+	KitPreview.forget()
+	Faces.refresh()
+	fm.packs_changed()
+
+## the saved exhibitions with a team of the set
+func _pack_saves(number: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	for s in fm.saved:
+		if int(s["kind"]) == 0:
+			var opts = SaveGame.read(SaveGame.saves_dir().path_join(str(s["name"]) + ".NHL")).get("opts")
+			if opts is Dictionary and number in [int(opts.get("set_home", 0)), int(opts.get("set_away", 0))]:
+				out.append(s["name"])
+	return out
+
+## what stays behind when a pack goes, as lines of the question
+func _pack_users(number: int) -> Array:
+	var grey := PackedStringArray()
+	var waiting := _pack_saves(number)
+	for s in fm.saved:
+		var kind := clampi(int(s["kind"]), 0, 2)
+		if kind == 0:
+			continue
+		var l := League.open(s["name"], [".NHL", ".PO", ".LP"][kind])
+		if l != null and range(l.file("TEAMS").size() / RosterPacks.TEAM_RECORD).any(func(t): return int(RosterSets.source_team(l, t)["set"]) == number):
+			grey.append(s["name"])
+	var out := []
+	if FileAccess.file_exists(RosterPacks.of(number).dir + "faces/faces.json"):
+		out.append("The faces of its players go with it.")
+	if not grey.is_empty():
+		out.append("Its teams turn grey in %s." % _some(grey))
+	if not waiting.is_empty():
+		out.append("Cannot go on without it: %s." % _some(waiting))
+	return out
+
+static func _some(names: PackedStringArray) -> String:
+	return ", ".join(names) if names.size() < 4 else "%s, %s and %d more" % [names[0], names[1], names.size() - 2]
+
+## the HD graphics moved on since the page with their switch was painted
+func hd_moved() -> bool:
+	return page == "options" and TABS[tab][0] == SCREEN and _hd_seen != _hd_now()
 
 ## when a save was last written, "" when that cannot be told
 static func saved_when(kind: int, name: String) -> String:
@@ -406,7 +427,7 @@ func put(name: String, place: int) -> void:
 # ---------------------------------------------------------------------------------------------
 
 func input(a: String) -> int:
-	if HdInstall.busy:             # a few seconds, and a match must not begin while the files change
+	if installing():               # a few seconds, and a match must not begin while the files change
 		return 0
 	note = ""
 	note_head = ""
@@ -442,9 +463,7 @@ func input(a: String) -> int:
 					take_side()
 				return await fm.start_exhibition()
 		"escape":
-			if page == "hd_offer":
-				_answer_offer(false)
-			elif not back() and _can_exit():
+			if not back() and _can_exit():
 				_question(["Exit the game?"], ["Stay", "Exit"], "exit")
 	return 0
 
@@ -454,7 +473,7 @@ func go(to: String, at := 0) -> void:
 	sel = at
 	if to == "options":
 		tab = 0
-	if to in ["season", "load"]:
+	if to in ["season", "load", "packs"]:
 		fm.rebuild_saved()
 	clamp_sel()
 
@@ -541,7 +560,7 @@ func _confirm() -> int:
 			take_side()
 			go("match")
 			sel = rows().size() - 1       # on Face off: the last teams again is one press
-		"season", "load", "options", "extras", "hd":
+		"season", "load", "options", "extras", "packs":
 			go(r["act"])
 		"start":
 			return await fm.start_exhibition()
@@ -558,19 +577,12 @@ func _confirm() -> int:
 			fm.saved_hub.select(r["at"])
 			await fm.open_saved()
 			clamp_sel()
-		"hd_yes", "hd_no":
-			_answer_offer(r["act"] == "hd_yes")
-		"hd_start":
-			HdDownload.start()
-		"hd_pause":
-			HdDownload.pause()
-		"hd_zip":
-			HdDownload.save_zip()
-			note = "The browser saves nhl95-hd.zip with your downloads."
-		"hd_open":
-			HdInstall.choose()
-		"hd_remove":
-			_question(["Remove the HD graphics?", "You can download them again." if HdDownload.state() != "" else "You can install them again from the zip file."], ["Keep them", "Remove"], "hd_remove")
+		"pack_open":
+			PackInstall.choose()
+		"pack":
+			_question(["Remove %s?" % r["label"]] + _pack_users(r["at"]), ["Keep it", "Remove"], "pack_remove")
+		"pack_broken":
+			_question(["Remove %s?" % r["label"]], ["Keep it", "Remove"], "pack_remove")
 		"lines":
 			_open_lines(int(TABS[tab][1]) - 1)
 		"online", "friend", "controllers", "how_to_play", "registry", "gallery", "credits", "mod_credits":
@@ -650,12 +662,14 @@ func _ask_input(a: String) -> int:
 			ask = {}
 			if act == "exit":
 				return 1
-			if act == "hd_remove":
-				if HdDownload.state() != "":
-					HdDownload.remove()
+			if act == "pack_remove":
+				var r := current()
+				if r["act"] == "pack":
+					PackInstall.remove(RosterPacks.of(r["at"]))
 				else:
-					HdInstall.remove()
-				sel = 0
+					PackInstall.remove_folder(PackInstall.broken().keys()[r["at"]])
+				PackInstall.problem = ""
+				_packs_changed()
 				clamp_sel()
 			if act == "delete":
 				var s: Dictionary = fm.saved[current()["at"]]
@@ -753,7 +767,7 @@ func hover(hit: Dictionary) -> bool:
 	return false
 
 func click(hit: Dictionary) -> int:
-	if HdInstall.busy:
+	if installing():
 		return 0
 	var at := int(hit.get("b", -1))
 	var ed := lines() if page == "lines" else null
@@ -794,7 +808,7 @@ func click(hit: Dictionary) -> int:
 
 ## [[action, text]] of what can be done now
 func hints() -> Array:
-	if HdInstall.busy:
+	if installing():
 		return []
 	if not ask.is_empty():
 		return [["change", "Choose"], ["confirm", "Select"], ["escape", ask["answers"][0]]]
@@ -817,7 +831,7 @@ func hints() -> Array:
 		"side":
 			out.append(["change", "Choose side"])
 	if r.get("act", "") == "new_league" or r.get("kind", "") in ["go", "start"]:
-		out.append(["confirm", "Face off" if r["kind"] == "start" else ("Select" if page in ["hub", "hd_offer"] else "Open")])
+		out.append(["confirm", "Face off" if r["kind"] == "start" else ("Select" if page == "hub" else ("Remove" if r["act"] in ["pack", "pack_broken"] else "Open"))])
 	if page == "options":
 		out.append(["page", "Page"])
 		if original_of(TABS[tab][1], r.get("act", "")) >= 0:
@@ -827,7 +841,7 @@ func hints() -> Array:
 	if page in ["hub", "options"] or (page == "match" and r["kind"] != "start"):
 		out.append(["start", "Face off"])
 	if page != "hub" or _can_exit():
-		out.append(["escape", {"hub": "Exit", "hd_offer": "Not now"}.get(page, "Back")])
+		out.append(["escape", "Exit" if page == "hub" else "Back"])
 	return out
 
 ## (a browser's page without a picture for a closed game: Exit would leave a dead one)
