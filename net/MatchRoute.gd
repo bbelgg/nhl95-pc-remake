@@ -72,6 +72,7 @@ func poll(now_ms: float) -> void:
 
 func _run(now_ms: float) -> void:
 	link.poll(now_ms)
+	link.packs.work()
 	if not link.inbox.is_empty() and not link.farewell.is_empty():
 		link.send(link.farewell)       # (the other one has not heard yet that this player left)
 	link.inbox.clear()                 # (the last packets of a match that is over)

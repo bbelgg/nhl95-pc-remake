@@ -9,6 +9,7 @@ var arena: Texture2D
 var glass: Texture2D
 var bowl: HdArena
 var crests: Array[Texture2D] = []   # on the scoreboard
+var codes := ["", ""]              # there in place of a logo, for a team that has none here
 var worn: Array[Texture2D] = [null, null]   # on the jersey
 var ice: Texture2D                  # at center ice
 var dark: Array[bool] = []

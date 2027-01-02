@@ -20,8 +20,10 @@ static func write(path: String, bytes: PackedByteArray) -> bool:
 static func write_set(dir: String, files: Dictionary) -> bool:
 	if DirAccess.make_dir_recursive_absolute(dir) != OK and not DirAccess.dir_exists_absolute(dir):
 		return false
-	if not recover(dir):
-		return false                   # (an older change could not be finished: do not mix the two)
+	# (an older change first: do not mix the two. What one left that never got its journal waits for the next
+	# reading: looking for it here takes long among the thousands of files of a long season)
+	if FileAccess.file_exists(dir.path_join(JOURNAL)) and not recover(dir):
+		return false
 	var names := PackedStringArray()
 	for n in files:
 		if "/" in str(n):

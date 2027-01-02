@@ -6,7 +6,8 @@ extends RefCounted
 ## Online): each side waits for its own addresses first and sends them inside the message. The lobby
 ## passes them on only in a player-hosted room (LobbyClient.create), and one end must be its host.
 ## The guest calls offer_to(host); the host answers any offer from a seated player.
-## The channel may lose and reorder datagrams, like UDP; the match's packets allow for both.
+## The channel may lose and reorder datagrams, like UDP; the match's packets allow for both. Beside it is one that
+## loses nothing, for a roster pack (PackShare). The engine makes channels only before the connection begins.
 ## Only in browsers: the desktop game would need Godot's WebRTC extension.
 
 const SIG_OFFER := 150
@@ -30,6 +31,7 @@ var peer_server_ms := -1.0         # the other player's, -1: not told
 var farewell := PackedByteArray()    # after leaving a match early: the BYE for whoever still plays it
 var left := false                   # the other player has said goodbye for good (CodeRoom)
 var shed := 0                      # datagrams not sent because of BACKLOG_MAX
+var packs := PackShare.new()
 var _pc: WebRTCPeerConnection = null
 var _channel: WebRTCDataChannel = null
 var _type := ""                    # our own description: "offer" / "answer"
@@ -70,8 +72,12 @@ func offer_to(host_id: String, now_ms: float) -> void:
 	_gen += 1
 	_begin(host_id, now_ms)
 	_channel = _pc.create_data_channel("nhl95", {"ordered": false, "maxRetransmits": 0})
-	if _channel == null or _pc.create_offer() != OK:
+	if _channel == null or not _pack_channel() or _pc.create_offer() != OK:
 		_fail("no offer")
+
+func _pack_channel() -> bool:
+	packs.channel = _pc.create_data_channel(PackShare.LABEL, {"ordered": true})
+	return packs.channel != null
 
 ## a message of the lobby; true when it was one of ours
 func hear(m: Dictionary, now_ms: float) -> bool:
@@ -129,7 +135,7 @@ func _waits() -> bool:
 	return false
 
 func _channels_open() -> bool:
-	return _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN
+	return _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN and packs.is_open()
 
 ## sends a datagram of the match; false when it was dropped
 func send(d: PackedByteArray) -> bool:
@@ -160,6 +166,9 @@ func _begin(other: String, now_ms: float) -> void:
 	_pc.initialize({"iceServers": [{"urls": ["stun:" + stun]}] if stun != "" else []})
 
 func _drop() -> void:
+	if packs.channel != null:
+		packs.channel.close()
+	packs.cut()
 	if _channel != null:
 		_channel.close()
 	if _pc != null:
@@ -189,7 +198,10 @@ func _on_address(_mid: String, _index: int, text: String) -> void:
 	_addresses.append(text)
 
 func _on_channel(channel: WebRTCDataChannel) -> void:
-	_channel = channel
+	if channel.get_label() == PackShare.LABEL:
+		packs.channel = channel
+	else:
+		_channel = channel
 
 func _seated(id: String) -> bool:
 	return id != "" and id != lobby.player_id and (id == str(lobby.seat(0).get("player_id", "")) \

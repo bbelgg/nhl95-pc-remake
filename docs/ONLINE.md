@@ -126,11 +126,11 @@ The lobby server knows nothing of teams; it passes two free-form objects on:
 
 - A player's pick is `{"nhl95": {"set": s, "team": t, ...}}` (roster set index,
   team index in that set's database, and its own settings, see below; with a set from a pack also `pack`, the
-  digest of its players, [PACKS.md](PACKS.md#online)), sent as `mod_offer` of the op `set_ready` with
+  digest of its players, [PACKS.md](PACKS.md#online); a pack whose number is only this computer's has its ID as `set`, and `roster`, the team itself as text for a machine without the pack), sent as `mod_offer` of the op `set_ready` with
   the seat's present ready value. The lobby keeps it on the seat and shows it in
   every `lobby_update` and in the `launch` as `slots[i].mod_offer`.
 - `match_caps.nhl95`, the creator's choices, hold all settings and a team for
-  each side, and `packs`: `{"home": digest, "away": digest}` for teams from packs. The leader alone in a room changes the computer's team there, with
+  each side, and `packs`: `{"home": digest, "away": digest}` for teams from packs, with their texts in `rosters`. The leader alone in a room changes the computer's team there, with
   the op `set_match_caps`.
 
 `OnlineMatch.from_launch` puts them together from the launch message, which is
@@ -152,7 +152,8 @@ another one, and both ends say theirs in HELLO. The versions so far ("2" since t
 settings below, "4" since direct matches, [P2P.md](P2P.md), which a "3" pack plays as well, "5"
 since a player hurt for one period gets his places back at the next, which an older pack does not do, "6" since the fixes of the match and the checks above,
 "7" since the announcer says other names, for which a match waits, and a missing roster set stops the start, "8" since the
-roster sets are packs, whose digest goes with a pick: another one counts as missing). A page of "5"
+roster sets are packs, whose digest goes with a pick: another one counts as missing, "11" since a pack can go by its ID in place of a number and a team of a pack travels with the pick,
+"12" since two browsers have a second channel between them, for a roster pack). A page of "5"
 that meets a "6" pack understands no refusal: it waits 45 s and says that the connection was lost.
 
 ### Which settings count
@@ -198,8 +199,8 @@ away column. They travel in the pick, only where they are not the defaults:
 - A player's personal roster edits (user://data) stay out of online matches: every
   machine reads the installed files (`OnlineMatch.room_database`). Where the edited
   team has other players, its lines and locked player are left out too.
-- Worst case about 170 bytes for a pick and 750 for the choices; the lobby drops
-  a pick over 2048 and choices over 4096 whole.
+- Worst case about 170 bytes for a pick and 750 for the choices, and about 1,300 more for each team from a pack; the lobby drops
+  a pick over 2048 and choices over 4096 whole (`OnlineMatch.PICK_MAX`, `CHOICE_MAX`).
 
 A match writes the room's settings into MatchSettings, where the player's own menu
 settings live, so `App.play_online_async` keeps those and puts them back after it
@@ -390,6 +391,8 @@ probably the macOS scheduler (a process idle most of each frame runs on the
 efficiency cores); stage 1 slows down the same way.
 
 ## Not done yet
+
+Getting the other player's pack in the room: [ONLINE-PACKS-PLAN.md](ONLINE-PACKS-PLAN.md).
 
 Spectators, joining a running match, pausing (an online match does not
 pause), replays during the match.

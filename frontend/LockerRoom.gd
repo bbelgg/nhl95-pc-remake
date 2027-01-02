@@ -19,7 +19,7 @@ const HUB := [
 	["load", "Load game", "Every saved game, playoff series and league in one list."],
 	["options", "Options", "Rules, speed, goalies, both teams, screen and sound."],
 	["controllers", "Controllers", "The keys and buttons for playing. The menus work with any controller as it is."],
-	["extras", "Extras", "How to play, the Central Registry, pictures and credits."],
+	["extras", "Extras", "Roster packs and the League maker, how to play, the Central Registry, pictures and credits."],
 ]
 ## whether there is a server to play Online on (App.has_online). Without one the menu does not name it
 static var online := true
@@ -69,6 +69,7 @@ var note := ""                     # what the last press did, until the next one
 var note_head := ""                # its heading, "" the selected row's
 var _when := {}                    # when each save was written, read from the disk once a visit
 var _hd_seen := []                 # what the HD page shows
+var _handed := false                # the pack that is being installed comes from the league maker's page
 var _packs_seen := []              # what the page of the roster packs shows
 var tokens: PackedStringArray = [] # the controllers that can take a side
 var here := {}                     # profile name -> it can play now: true its pad is connected, false by its keys
@@ -185,9 +186,9 @@ func _hd_row() -> Dictionary:
 	var on: bool = _hd_seen[0]
 	var help := "Redrawn players, ice and arena, from the next match. In a match, G compares the two."
 	if not HdDownload.possible():
-		return row("value", "hd_on", "HD graphics", "Off", "This copy of the game came without them." if HdDownload.supported()
-			else "This browser cannot show them. Try a current Chrome, Edge, Firefox or Safari.", false)
-	if on and _hd_seen[2] == "space":
+		return row("value", "hd_on", "HD graphics", "Off", "This browser cannot show them. Try a current Chrome, Edge, Firefox or Safari." if not HdDownload.supported()
+			else ("This browser cannot keep them here. Use a normal window, not a private one." if HdDownload.site() != null and str(HdDownload.site().state) == "unsupported" else "This copy of the game came without them."), false)
+	if on and _hd_seen[2] == "space" and _hd_seen[1] < 100:      # (else only the pictures of a roster pack have no room)
 		help = "This browser has no room for them, so matches are in the classic graphics. Free some disk space and open the page again."
 	elif on and _hd_seen[1] < 100:
 		help = "%d %% is here. Matches are in the classic graphics until the rest has come." % _hd_seen[1]
@@ -208,14 +209,34 @@ func _pack_rows() -> Array:
 	if PackInstall.busy:
 		return [row("text", "", "Installing ...", "", "", false)]
 	var trouble := _pack_trouble()
-	var out := [row("go", "pack_open", "Install from a zip file", "", trouble if trouble != ""
+	var page_key := PackInstall.problem == "key_page"      # it is about the other row
+	var out := [row("go", "pack_open", "Install from a zip file", "", trouble if trouble != "" and not page_key
 		else "Open the zip file of a pack. A newer version of a pack that you have takes its place.")]
+	if PackInstall.can_make():
+		out.append(row("go", "pack_make", "League maker", "", trouble if page_key else "Your own league, or a new version of a pack: teams, players, jerseys, logos and faces. Opens a page in the browser."))
+		if PackInstall.site() == null:         # the browser's page gets them with the click
+			out.append(row("go", "pack_names", "Save the names for new looks", "", "The teams and players that you have, as a file for the page: it can then make logos, faces and masks for them. No ratings."))
+	for i in RosterPacks.looks.size():
+		var pack: RosterPacks.Pack = RosterPacks.looks[i]
+		var own := PackInstall.is_own(pack)
+		var of := RosterPacks.set_of_looks(pack)
+		out.append(row("go" if own else "text", "pack_looks", pack.name, "Looks", ("New looks for the teams of %s." % RosterSets.roster_set_name(of) if of >= 0
+			else "New looks for the teams of a pack that is not here.") + (" Select it to remove it." if own else ""), true, i))
+		out[-1]["facts"] = pack_facts(pack)
 	for pack: RosterPacks.Pack in RosterPacks.all().values():
 		var own := PackInstall.is_own(pack)
 		var shows := "Faces and goalie masks show with the HD graphics." if ["faces", "masks"].any(func(k): return pack.contents.get(k, [0])[0] > 0) else ""
 		out.append(row("go" if own else "text", "pack" if own else "pack_info", pack.name, "%d teams" % pack.teams.size(),
 			(shows + (" Select it to remove it." if own else "")).strip_edges(), true, pack.number))
 		out[-1]["facts"] = pack_facts(pack)
+		if pack.over >= 0:
+			out[-1]["help"] = (shows + " It is in the place of version %d, which came with the game. Select it to go back to that one." % pack.over).strip_edges()
+	for i in RosterPacks.unused.size():
+		var pack: RosterPacks.Pack = RosterPacks.unused[i]
+		if PackInstall.is_own(pack):       # the game has brought one that is as new or newer
+			out.append(row("go", "pack_unused", pack.name, "Your version %d" % pack.version,
+				"Not in use, as the game has come with one that is not older. Select it to use it all the same.", true, i))
+			out[-1]["facts"] = pack_facts(pack)
 	var broken := PackInstall.broken()
 	for i in broken.size():
 		var dir: String = broken.keys()[i]
@@ -225,6 +246,8 @@ func _pack_rows() -> Array:
 ## [[what, how much]] of a pack, for the panel beside the list
 static func pack_facts(pack: RosterPacks.Pack) -> Array:
 	var out := [["Version", str(pack.version)]]
+	if pack.author != "":
+		out.append(["Made by", pack.author])
 	if pack.contents.has("statistics"):
 		out.append(["Players", str(pack.contents["statistics"][1])])
 	var names := {"logos": "Logos", "jerseys": "Jerseys", "statistics": "Statistics", "faces": "Player faces", "masks": "Goalie masks"}
@@ -238,11 +261,12 @@ func _pack_trouble() -> String:
 		"damaged": "The file is damaged or not complete: %s. Download it again.",
 		"picture": "A picture in the pack cannot be used: %s.",
 		"unfit": "This pack cannot be used: %s.",
-		"own": "%s came with the game. It cannot be replaced here.",
+		"older": "The game has %s already. Only a newer version can take its place.",
 		"number": "It has the same set number as %s. Only one of the two can be here.",
 		"space": "It could not be saved. Check that the disk has free space.",
 		"dialog": "No file window here. Unpack the zip into the folder packs of the game's saved files.",
-		"key": "Press Enter or click here. A browser opens files only for a key or the mouse."}.get(PackInstall.problem, "")
+		"key": "Press Enter or click here. A browser opens files only for a key or the mouse.",
+		"key_page": "Press Enter on League maker, or click it. A browser opens a page only for a key or the mouse."}.get(PackInstall.problem, "")
 	return words % PackInstall.detail if "%s" in words else words
 
 func _packs_now() -> Array:
@@ -250,23 +274,47 @@ func _packs_now() -> Array:
 
 ## the installation of a pack moved on since the page was painted
 func packs_moved() -> bool:
+	if PackInstall.handed() and ask.is_empty():      # from the league maker's page: installed, and ready to play
+		while back():
+			pass
+		go("extras")
+		go("packs")
+		_handed = true
+		PackInstall.take()
 	PackInstall.begin(page == "packs")
 	if page != "packs" or _packs_seen == _packs_now():
 		return false
 	if not PackInstall.busy and _packs_seen[0]:
-		_packs_changed()
+		read_packs()
 		var done := PackInstall.last
 		if not done.is_empty():
 			note_head = done["name"]
 			note = "Installed. Choose its teams in Play a game, or make a league of them." if done["before"] < 0 \
 				else "Version %d has taken the place of version %d. Leagues go on with the players they have." % [done["version"], done["before"]]
 			var waiting := _pack_saves(done["number"]) if done["other"] else PackedStringArray()
+			if done["looks"]:
+				var there: bool = done["number"] >= 0
+				note = "Installed. The teams of %s wear it now." % RosterSets.roster_set_name(done["number"]) if there else "Installed. It shows when the pack with its teams is here too."
+				_handed = _handed and there
+			if _handed:
+				fm.play_with(done["number"])
+				while back():
+					pass
+				go("match")
+				sel = rows().size() - 1
+				note = "Installed. Choose a team that wears it." if done["looks"] else "Installed, and the first two teams of it are chosen. Face off, or choose others."
+				sel = 0 if done["looks"] else sel
+			if done["edited"]:
+				note += " Your changes in the Central Registry were to version %d and no longer count." % done["before"]
 			if not waiting.is_empty():
 				note += " Saved with the old one, and need it to go on: %s." % _some(waiting)
+		_handed = false
+	elif not PackInstall.busy and PackInstall.problem != "":      # it did not even begin
+		_handed = false
 	clamp_sel()
 	return true
 
-func _packs_changed() -> void:
+func read_packs() -> void:
 	MenuPaint.forget_logos()
 	ClassicLogos.forget()
 	KitPreview.forget()
@@ -295,6 +343,14 @@ func _pack_users(number: int) -> Array:
 		if l != null and range(l.file("TEAMS").size() / RosterPacks.TEAM_RECORD).any(func(t): return int(RosterSets.source_team(l, t)["set"]) == number):
 			grey.append(s["name"])
 	var out := []
+	if PackInstall.takes_edits(RosterPacks.of(number)):
+		out.append("Your changes to its players in the Central Registry go with it.")
+	var back := RosterPacks.of(number).over
+	if back >= 0:
+		out.append("Version %d, which came with the game, takes its place." % back)
+		if not waiting.is_empty():
+			out.append("Cannot go on with other players: %s." % _some(waiting))
+		return out
 	if FileAccess.file_exists(RosterPacks.of(number).dir + "faces/faces.json"):
 		out.append("The faces of its players go with it.")
 	if not grey.is_empty():
@@ -578,9 +634,20 @@ func _confirm() -> int:
 			await fm.open_saved()
 			clamp_sel()
 		"pack_open":
+			_handed = false
 			PackInstall.choose()
+		"pack_make":
+			PackInstall.make()
+		"pack_names":
+			var path := SetNames.save()
+			note_head = "The names are saved" if path != "" else "They could not be saved"
+			note = "%s is in your downloads. Open it on the page with Looks for teams you have." % path.get_file() if path != "" else "Check that the disk has free space."
+		"pack_looks":
+			_question(["Remove %s?" % r["label"], "The teams look as before then."], ["Keep it", "Remove"], "pack_remove")
 		"pack":
 			_question(["Remove %s?" % r["label"]] + _pack_users(r["at"]), ["Keep it", "Remove"], "pack_remove")
+		"pack_unused":
+			_question(["Use your version of %s?" % r["label"], "Saved games with the other one wait until it is back."], ["No", "Use it"], "pack_choose")
 		"pack_broken":
 			_question(["Remove %s?" % r["label"]], ["Keep it", "Remove"], "pack_remove")
 		"lines":
@@ -666,10 +733,16 @@ func _ask_input(a: String) -> int:
 				var r := current()
 				if r["act"] == "pack":
 					PackInstall.remove(RosterPacks.of(r["at"]))
+				elif r["act"] == "pack_looks":
+					PackInstall.remove(RosterPacks.looks[r["at"]])
 				else:
 					PackInstall.remove_folder(PackInstall.broken().keys()[r["at"]])
 				PackInstall.problem = ""
-				_packs_changed()
+				read_packs()
+				clamp_sel()
+			if act == "pack_choose":
+				RosterPacks.choose(RosterPacks.unused[current()["at"]].id, true)
+				read_packs()
 				clamp_sel()
 			if act == "delete":
 				var s: Dictionary = fm.saved[current()["at"]]
@@ -831,7 +904,7 @@ func hints() -> Array:
 		"side":
 			out.append(["change", "Choose side"])
 	if r.get("act", "") == "new_league" or r.get("kind", "") in ["go", "start"]:
-		out.append(["confirm", "Face off" if r["kind"] == "start" else ("Select" if page == "hub" else ("Remove" if r["act"] in ["pack", "pack_broken"] else "Open"))])
+		out.append(["confirm", "Face off" if r["kind"] == "start" else ("Select" if page == "hub" else ({"pack": "Remove", "pack_looks": "Remove", "pack_broken": "Remove", "pack_unused": "Use it"}.get(r["act"], "Open")))])
 	if page == "options":
 		out.append(["page", "Page"])
 		if original_of(TABS[tab][1], r.get("act", "")) >= 0:

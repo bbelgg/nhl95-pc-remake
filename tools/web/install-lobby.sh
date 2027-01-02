@@ -67,7 +67,10 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ReadWritePaths=$to/run
-ProtectHome=read-only
+# of the home folders it sees nothing but its own two
+ProtectHome=tmpfs
+BindReadOnlyPaths=$to/bin
+BindPaths=$to/run
 PrivateDevices=true
 ProtectKernelTunables=true
 ProtectKernelModules=true

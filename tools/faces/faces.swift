@@ -24,14 +24,14 @@ let USUAL = Color(0.80, 0.61, 0.52)         // ...and what light skin measures i
 // Where a beard grows, how much at each place: under the nose, on the chin, along the jaw
 let BEARD: [(CGPoint) -> Double] = [
     { smooth(1.00, 0.55, abs($0.x)) * smooth(-1.66, -1.80, $0.y + 0.22 * abs($0.x)) * smooth(-2.28, -2.14, $0.y + 0.10 * abs($0.x)) },
-    { smooth(0.95, 0.70, abs($0.x)) * smooth(-2.50, -2.66, $0.y) },
-    { smooth(0.80, 1.05, abs($0.x)) * smooth(-1.45, -2.30, $0.y) }]
+    { smooth(1.15, 0.85, abs($0.x)) * smooth(-2.50, -2.66, $0.y) },
+    { smooth(0.65, 0.95, abs($0.x)) * smooth(-1.45, -2.30, $0.y) }]
 // The average and the spread of 92 photos (measure), in distances between the eyes: how wide the face is,
 // the jaw against that, eyes to chin, an eye's width and height, how high a brow is and how it slopes outwards.
 let USUALS = [(2.210, 0.085), (0.868, 0.046), (1.934, 0.102), (0.414, 0.011), (0.118, 0.019), (0.200, 0.035), (-0.074, 0.075)]
 let SMALL = 24.0                            // pixels between the eyes: under this a face is only blocks...
 let LEAST = 26.0                            // the width of a face: under this it is nothing even on the goal card
-let TINT = 0.35                             // how much of the colors of the photo's shadows is kept
+let TINT = 0.42                             // how much of the colors of the photo is kept
 var CARD = CGSize(width: 480, height: 528)  // the portrait: the shape is PORTRAIT in view/hd/goal.gd
 var FOLDER = "private/faces"
 
@@ -290,43 +290,161 @@ func mask(_ jaw: [CGPoint]) -> [Double] {
     return soft
 }
 
-/// Flat patches with clean edges, as if painted (Kuwahara)
-func paint(_ from: Picture, _ r: Int) -> Picture {
-    var out = from
-    for y in 0..<from.n { for x in 0..<from.n {
-        var best = Double.infinity
-        for (a, b) in [(-r, -r), (0, -r), (-r, 0), (0, 0)] {
-            var sum = Color.zero, square = 0.0
-            for v in b...b + r { for u in a...a + r {
-                let c = from[x + u, y + v]
-                sum += c
-                square += light(c) * light(c)
-            } }
-            let count = Double((r + 1) * (r + 1))
-            let mean = sum / count
-            let spread = square / count - light(mean) * light(mean)
-            if spread < best { best = spread; out[x, y] = mean }
+/// The mean of each pixel's surroundings, r to each side; only where `weight` is
+func blur(_ from: [Double], _ r: Int, _ weight: [Double]? = nil) -> [Double] {
+    func once(_ list: [Double]) -> [Double] {
+        var across = list, out = list
+        let count = Double(2 * r + 1)
+        for y in 0..<SIZE { for x in 0..<SIZE { var sum = 0.0; for u in -r...r { sum += list[y * SIZE + min(max(x + u, 0), SIZE - 1)] }; across[y * SIZE + x] = sum / count } }
+        for y in 0..<SIZE { for x in 0..<SIZE { var sum = 0.0; for v in -r...r { sum += across[min(max(y + v, 0), SIZE - 1) * SIZE + x] }; out[y * SIZE + x] = sum / count } }
+        return out
+    }
+    guard let weight else { return once(from) }
+    let sums = once(once(zip(from, weight).map { $0 * $1 })), counts = once(once(weight))
+    return zip(sums, counts).map { $1 > 0.001 ? $0 / $1 : 0 }
+}
+
+/// The photo as it is, without its grain and the dots of a printed card, and lit evenly: the game has a light of its own
+func calm(_ from: Picture, _ skin: Color, _ shown: [Double], _ brows: Double) -> Picture {
+    let lit = max(light(skin), 0.02)
+    var seen = from.pixels.map { light($0) / lit }
+    // How grainy it is: on the cheeks and the forehead, where a face is smooth.
+    let fine = zip(seen, blur(seen, 2)).map { abs($0 - $1) }
+    let plain = (0..<SIZE * SIZE).filter { let p = place($0 % SIZE, $0 / SIZE); return shown[$0] > 0.9 && abs(abs(p.x) - 1.0) < 0.5 && p.y < -1.0 && p.y > -1.8 }.map { fine[$0] }.sorted()
+    let grain = plain.isEmpty ? 0 : plain[plain.count / 2] * 1.5
+    // Smooth where it is smooth, sharp at an edge (a guided filter). The finer it is the less is done.
+    let r = grain > 0.03 ? 3 : 2, least = pow(grain * 2.2, 2) + 0.0003
+    let mean = blur(seen, r), square = blur(seen.map { $0 * $0 }, r)
+    let a = zip(square, mean).map { max($0 - $1 * $1, 0) / (max($0 - $1 * $1, 0) + least) }
+    let ma = blur(a, r), mb = blur(zip(a, mean).map { (1 - $0) * $1 }, r)
+    let soft = zip(zip(ma, mb), seen).map { $0.0 * $1 + $0.1 }
+    // The light of the photo, from the skin alone: what is much darker is an eye, a brow or a beard.
+    let bare = (0..<SIZE * SIZE).map { soft[$0] > 0.55 && soft[$0] < 1.6 ? shown[$0] : 0 }
+    let wide = blur(soft.map { min(max($0, 0.55), 1.6) }, 11, bare)
+    // What is darker or lighter than the skin round it, a little more so: from the stands that is left of a face.
+    let near = blur(soft, 6)
+    for i in 0..<SIZE * SIZE {
+        // Most of all the eyes with the brows, and the mouth.
+        let p = place(i % SIZE, i / SIZE)
+        let parts = max(smooth(1.0, 0.6, hypot((abs(p.x) - EYES.x) / 0.75, (p.y + 0.42) / 0.55)), smooth(1.0, 0.6, hypot(p.x / 0.95, (p.y - MOUTH) / 0.42)))
+        seen[i] = max(soft[i] + (soft[i] - near[i]) * (0.5 + 0.6 * parts), 0.02) / pow(max(wide[i], 0.5), 0.65)
+    }
+    // A shadow, a lock of hair or a shine on one half only: the other half tells how light it should be.
+    func halves(_ most: Double, _ least: Double) {
+        let wide = blur(seen, 5, shown)
+        for i in 0..<SIZE * SIZE {
+            let x = i % SIZE, j = i - x + SIZE - 1 - x
+            if shown[i] < 0.05 || shown[j] < 0.5 { continue }
+            // Not at the nose and the mouth, which are never quite in the middle.
+            let much = smooth(0.05, 0.35, abs(place(x, 0).x))
+            seen[i] *= 1 + (min(max(1, wide[j] * least / max(wide[i], 0.05)), 1.9) * min(1, wide[j] * most / max(wide[i], 0.05)) - 1) * much
         }
-    } }
-    return out
-}
-
-/// What is darker or lighter than the skin round it, more so: on the ice only that is left of a face
-func sharpen(_ from: Picture) -> Picture {
-    let r = 9
+    }
+    halves(9, 0.94)
+    halves(1.06, 0)
     var out = from
-    for y in 0..<from.n { for x in 0..<from.n {
-        var sum = Color.zero, count = 0.0
-        for v in stride(from: -r, through: r, by: 3) { for u in stride(from: -r, through: r, by: 3) { sum += from[x + u, y + v]; count += 1 } }
-        out[x, y] = simd_clamp(from[x, y] + (from[x, y] - sum / count) * 0.5, .zero, Color(repeating: 1.2))
-    } }
+    let tint = (0..<3).map { k in blur(from.pixels.map { $0[k] }, grain > 0.03 ? 4 : 1) }
+    for i in 0..<SIZE * SIZE {
+        let c = Color(tint[0][i], tint[1][i], tint[2][i])
+        out.pixels[i] = c / max(light(c), 0.02) * seen[i] * lit
+        // Hair hangs over many a forehead. In the game the helmet keeps it back: above the brows and at the temples is only skin.
+        let p = place(i % SIZE, i / SIZE), from = brows + 0.18 + (-0.63 - brows) * smooth(1.30, 1.55, abs(p.x))
+        out.pixels[i] += (skin * 0.98 - out.pixels[i]) * smooth(from, from + 0.18, p.y)
+    }
     return out
 }
 
-func add(_ name: String, _ photo: String, _ skinColor: Color?, _ hairColor: Color?, _ beard: [Double], _ locks: Double) {
+// --- a helmet or a cap in the photo --------------------------------------------------------
+// maker/core/face.js has the same.
+
+func vivid(_ c: Color) -> Double { c.max() > 0 ? (c.max() - c.min()) / c.max() : 0 }
+/// How far a color is from his skin: in hue, and darker or lighter than shadow and shine make it
+func far(_ c: Color, _ skin: Color) -> Double {
+    let lit = max(light(skin), 0.02), part = light(c) / lit
+    let hue = simd_length((c / max(light(c), 0.04) - skin / max(lit, 0.04)) * Color(0.6, 1, 0.5)) * min(1, part * 1.6)
+    return hypot(hue * 1.6, part < 1 ? max(0, 0.72 - part) * 2.2 : max(0, part - 1.25) * 1.5)
+}
+/// How far two colors of one photo are from each other
+func apart(_ a: Color, _ b: Color, _ lit: Double) -> Double {
+    let la = light(a), lb = light(b)
+    let hue = simd_length((a / max(la, 0.06) - b / max(lb, 0.06)) * Color(0.6, 1, 0.5)) * min(1, min(la, lb) / lit * 1.6)
+    return hypot(hue * 1.6, (la - lb) / lit * 1.6)
+}
+/// Can hair have this color?
+func likeHair(_ c: Color) -> Bool { c.x >= c.y - 0.02 && c.y >= c.z - 0.03 && light(c) < 0.72 && c.x - c.z < 0.5 && c.x - c.y < 0.28 }
+
+/// What is above his brows, as far as it tells a helmet from hair
+struct Top {
+    var main: Color             // its color
+    var score: Double           // more than 0: a helmet or a cap
+}
+let COLUMNS = 24...103          // of the picture: the width of a face
+let STEP = SIDE / Double(SIZE)
+
+/// How low what is above comes on the forehead, for each of COLUMNS: below is mostly skin, above mostly not. 1 is out of sight.
+func edges(_ picture: Picture, _ skin: Color, _ main: Color, _ hair: Color?) -> [Double] {
+    let lit = max(light(skin), 0.02)
+    return COLUMNS.map { x in
+        // Beside the eyes it comes lower, down to the ears. Hair there is his own.
+        let aside = abs(place(x, 0).x), low = -0.30 - (hair == nil ? 0 : 1.0 * smooth(1.15, 1.55, aside))
+        let ys = Array(stride(from: low, to: 1.0, by: STEP))
+        let other = ys.map { y -> Double in
+            let c = picture.pixels[at(CGPoint(x: place(x, 0).x, y: y))]
+            // A black helmet looks the same: above the eyes it is that.
+            if let hair, aside > 1.15, likeHair(c), abs(light(c) - light(hair)) < 0.22, y < -0.45 || apart(c, hair, lit) < 0.5 * apart(c, main, lit) { return 0 }
+            return far(c, skin) > 0.5 || apart(c, main, lit) < 0.8 * apart(c, skin, lit) ? 1 : 0
+        }
+        var cost = Double(ys.count) - other.reduce(0, +), best = cost, end = ys[0]
+        for k in ys.indices {
+            cost += 2 * other[k] - 1
+            if cost < best { best = cost; end = k + 1 < ys.count ? ys[k + 1] : 1.0 }
+        }
+        return end
+    }
+}
+
+/// From 1100 photos that were looked through by eye: a helmet is white or pale there, or has white marks on it, comes low and straight, and shows no skin.
+func top(_ found: Found, _ skin: Color) -> Top {
+    let lit = max(light(skin), 0.02)
+    var all: [Color] = []
+    for x in 44...83 { for y in stride(from: 0.7, to: 1.6, by: STEP) {
+        let c = y < 0.88 ? found.picture.pixels[at(CGPoint(x: place(x, 0).x, y: y))] : found.above.pixels[at(CGPoint(x: place(x, 0).x, y: y - LIFT))]
+        if c.max() > 0.004 { all.append(c) }        // black: the photo ends below
+    } }
+    if all.isEmpty { return Top(main: .zero, score: -9) }
+    func share(_ what: (Color) -> Bool) -> Double { Double(all.filter(what).count) / Double(all.count) }
+    let main = middle(all), pale = vivid(skin) * 0.55
+    let lights = all.map(light).sorted()
+    let down = edges(found.picture, skin, main, nil)[20..<60].sorted()[20]
+    let score = 2.15 * sqrt(share { light($0) > lit * 0.95 && vivid($0) < pale }) + 5.45 * sqrt(share { light($0) > lit * 0.55 && vivid($0) < pale })
+        + 1.91 * sqrt(share { $0.x > 0.25 && $0.y < $0.x * 0.42 && vivid($0) > vivid(skin) * 1.5 })
+        - 5.31 * share { far($0, skin) < 0.35 && vivid($0) > vivid(skin) * 0.6 }
+        + 0.35 * min(vivid(main) / max(vivid(skin), 0.02), 2) + 2.70 * min(light(main) / lit, 2)
+        + 3.99 * (lights[lights.count * 98 / 100] - lights[lights.count / 2]) / lit - 4.40 * max(down, 0) - 2.17
+    return Top(main: main, score: score)
+}
+
+/// macOS knows helmets and hats too, not always: 0 to 1
+func hat(_ portrait: CGImage) -> Double {
+    let ask = VNClassifyImageRequest()
+    try? VNImageRequestHandler(cgImage: portrait, options: [:]).perform([ask])
+    let sure = (ask.results ?? []).filter { ["helmet", "hat", "headgear", "baseball_hat"].contains($0.identifier) }.map { Double($0.confidence) }.max() ?? 0
+    return min(sqrt(sure / 0.3), 1)
+}
+
+/// The edge as one smooth line: a logo or a shine makes no hole in it
+func smoothed(_ line: [Double]) -> [Double] {
+    func round(_ i: Int, _ r: Int) -> ArraySlice<Double> { line[max(i - r, 0)...min(i + r, line.count - 1)] }
+    let calm = line.indices.map { i in round(i, 6).sorted()[round(i, 6).count / 2] }
+    return calm.indices.map { i in let part = calm[max(i - 3, 0)...min(i + 3, calm.count - 1)]; return part.reduce(0, +) / Double(part.count) }
+}
+
+func add(_ name: String, _ photo: String, _ skinColor: Color?, _ hairColor: Color?, _ beard: [Double], _ locks: Double, _ helmet: Bool?, _ card: Bool) {
     let found = find(photo)
     var picture = found.picture
     let shown = mask(found.jaw)
+    // Where the finder lost the jaw nothing of the face is left.
+    let poor = found.poor || card || shown[at(CGPoint(x: 0, y: -1.4))] < 0.9
     func pick(_ from: Picture, _ here: (CGPoint) -> Bool) -> [Color] {
         var list: [Color] = []
         for y in 0..<SIZE { for x in 0..<SIZE where here(place(x, y)) { list.append(from[x, y]) } }
@@ -337,8 +455,28 @@ func add(_ name: String, _ photo: String, _ skinColor: Color?, _ hairColor: Colo
     let slope = min(max((cheeks[1] - cheeks[0]) / (cheeks[1] + cheeks[0]) / 0.95, -0.4), 0.4)
     for y in 0..<SIZE { for x in 0..<SIZE { picture[x, y] /= 1 + slope * min(max(place(x, y).x, -1.6), 1.6) } }
     let skin = middle(pick(picture) { abs(abs($0.x) - 0.95) < 0.35 && abs($0.y + 1.35) < 0.30 })
+    // What a helmet covers of the forehead is painted as skin: the game puts its own helmet on him, which ends higher.
+    let plain = middle(pick(found.picture) { abs(abs($0.x) - 0.95) < 0.35 && abs($0.y + 1.35) < 0.30 })
+    let over = top(found, plain)
+    let covered = helmet ?? (over.score + 5.4 * hat(found.portrait) - 1.3 > 0)
     // Well above the forehead. A bald man has skin there.
-    let hair = middle(pick(found.above) { abs($0.x) < 0.9 && $0.y + LIFT > 1.35 && $0.y + LIFT < 1.75 })
+    let hair = covered ? hairColor ?? Color(0.31, 0.22, 0.145) : middle(pick(found.above) { abs($0.x) < 0.9 && $0.y + LIFT > 1.35 && $0.y + LIFT < 1.75 })
+    var line = [Double](repeating: 9, count: SIZE), end = 9.0, high = found.brows, tilt = found.ways[6]
+    if covered {
+        for (n, y) in smoothed(edges(picture, skin, over.main, hair)).enumerated() { line[COLUMNS.lowerBound + n] = y }
+        for x in 0..<SIZE { line[x] = line[min(max(x, COLUMNS.lowerBound), COLUMNS.upperBound)] }
+        end = line[43...84].sorted()[21]
+        if high > end - 0.08 {  // macOS took the helmet for his brows
+            high = EYES.y + (high - EYES.y) * USUALS[5].0 / max(found.ways[5], 0.05)
+            tilt = USUALS[6].0
+        }
+        // Nothing of the photo is needed above the brows, which the game draws, nor beside them: there is only shadow and the rim of a slanted helmet.
+        for x in 0..<SIZE { line[x] = min(line[x], high + 0.24 + (-0.60 - high - 0.24) * smooth(1.10, 1.40, abs(place(x, 0).x))) }
+        // His forehead as light as it is below the edge, without the helmet's shadow.
+        let bare = pick(picture) { p in let y = line[at(p) % SIZE]; return abs(p.x) < 1 && p.y > -0.25 && p.y < y - 0.1 && far(picture.pixels[at(p)], skin) < 0.4 }
+        let tone = skin * (bare.count < 30 ? 0.97 : min(max(light(middle(bare)) / max(light(skin), 0.02), 0.92), 1.02))
+        for y in 0..<SIZE { for x in 0..<SIZE { picture[x, y] += (tone - picture[x, y]) * smooth(line[x] - 0.14, line[x] - 0.04, place(x, y).y) } }
+    }
     // Photos are darker or lighter than one another: half of the difference to the usual is taken as his.
     var dye = Color.zero
     let shade = pow(max(light(skin), 0.02) / light(USUAL), 0.55)
@@ -354,53 +492,55 @@ func add(_ name: String, _ photo: String, _ skinColor: Color?, _ hairColor: Colo
     if let most = grown.indices.max(by: { grown[$0] < grown[$1] }) {
         for k in 0..<3 { hairs[k] = dye[k] * pow(min(growth[most][k] / max(skin[k], 0.02), 1), 1.7) * 0.45 + (hairColor ?? hair)[k] * 0.55 }
     }
-    // Everything in the face as a part of his skin's light, a little stronger than in the photo.
-    let flat = sharpen(paint(picture, 2))
+    // Everything in the face as a part of his skin's light.
+    let flat = calm(picture, skin, shown, high)
     var bytes = [UInt8](repeating: 0, count: SIZE * SIZE * 4)
     for i in 0..<SIZE * SIZE {
         // Mostly how light it is: a photo's red shadows would look like a sunburn beside the other men.
         let p = place(i % SIZE, i / SIZE)
         // The photographer's shadow along the jaw would look like a beard.
-        let side = max(smooth(0.90, 1.25, abs(p.x)) * smooth(-0.75, -1.05, p.y), smooth(-2.65, -2.85, p.y))
-        let seen = light(flat.pixels[i]) / max(light(skin), 0.02), whole = seen + max(0.88 - seen, 0) * side
-        // Soft shadows would only make him look unwashed: on the ice the whole face is 20 pixels.
-        let strong = 1.5 - 1.0 * smooth(0.60, 0.85, whole)
+        // So would a helmet's along its edge.
+        let under = smooth(line[i % SIZE] - 0.38, line[i % SIZE] - 0.16, p.y) * (abs(p.x) < 1.15 ? 1 : smooth(1.45, 1.15, abs(p.x)))
+        let side = max(smooth(0.90, 1.25, abs(p.x)) * smooth(-0.75, -1.05, p.y), smooth(-2.65, -2.85, p.y), under)
+        let seen = light(flat.pixels[i]) / max(light(skin), 0.02), whole = seen + max(0.88 - seen, 0) * max(side * (1 - min(grown[2] * 1.1, 1)), under) - max(seen - 1.04, 0) * under
         for k in 0..<3 {
             let part = whole + TINT * (1 - side) * (flat.pixels[i][k] / max(skin[k], 0.02) - seen)
             // What shines goes towards white, not yellow.
-            let c = whole < 1 ? dye[k] * pow(min(max(part, 0), 1), strong) : dye[k] + (1 - dye[k]) * min((whole - 1) * 1.2, 0.6)
+            let c = whole < 1 ? dye[k] * pow(min(max(part, 0), 1), 1.1) : dye[k] + (1 - dye[k]) * min((whole - 1) * 0.9, 0.5)
             var paint = c
-            for (n, zone) in BEARD.enumerated() { paint += (hairs[k] - paint) * grown[n] * zone(p) }
+            // His beard is in the photo; where its light took it away it is made clear.
+            for (n, zone) in BEARD.enumerated() { paint += (hairs[k] * (0.55 + 0.6 * min(seen, 1.2)) - paint) * grown[n] * 0.6 * zone(p) }
             bytes[i * 4 + k] = UInt8((min(max(paint, 0), 1) * 255).rounded())
         }
         bytes[i * 4 + 3] = UInt8((shown[i] * 255).rounded())
     }
     // The brows: the darker half of what is where the model has them.
-    let brows = pick(picture) { abs(abs($0.x) - 0.85) < 0.5 && abs($0.y - found.brows) < 0.30 }.sorted { light($0) < light($1) }
-    let brow = middle(Array(brows.prefix(brows.count / 5)))
+    let brows = pick(picture) { abs(abs($0.x) - 0.85) < 0.5 && abs($0.y - high) < 0.30 && $0.y < line[at($0) % SIZE] - 0.14 }.sorted { light($0) < light($1) }
+    var brow = middle(Array(brows.prefix(brows.count / 5)))
+    if covered && (brows.count < 100 || !likeHair(brow) || light(brow) > light(skin) * 0.8) { brow = hair }
     // How far he is from the usual, in spreads; the game draws it larger than life. Last how dark his brows are.
     var look = found.ways.enumerated().map { n, v in min(max((v - USUALS[n].0) / USUALS[n].1, -2), 2) }
     // The drawn brows go where the photo has them: how much higher than the model's, and the slope.
-    look[5] = min(max(found.brows + 0.015, -0.2), 0.45)
-    look[6] = min(max(found.ways[6] * 0.7, -0.2), 0.2)
+    look[5] = min(max(high + 0.015, -0.4), 0.45)
+    look[6] = min(max(tilt * 0.7, -0.2), 0.2)
     look.append(smooth(0.80, 0.35, light(brow) / max(light(skin), 0.02)) * 2 - 1)
     // The ring round the pupil.
     let iris = middle(pick(picture) { p in let d = hypot(abs(p.x) - EYES.x, p.y - EYES.y); return d > 0.07 && d < 0.17 })
     let slug = name.lowercased().filter { !"()".contains($0) }.map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
     try! FileManager.default.createDirectory(atPath: FOLDER, withIntermediateDirectories: true)
     // Only the best is drawn on the ice. Of a poor photo the game takes the goal card, his skin and his hair.
-    if !found.poor { save(bytes, "\(FOLDER)/\(slug).png") }
+    if !poor { save(bytes, "\(FOLDER)/\(slug).png") }
     try! NSBitmapImageRep(cgImage: found.portrait).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(FOLDER)/\(slug)-photo.png"))
     alone()
     var book = load()
     book[name.lowercased()] = ["name": name, "file": "\(slug).png", "photo": "\(slug)-photo.png", "skin": hex(dye), "hair": hex(hairColor ?? hair), "brow": hex(brow), "iris": hex(iris),
                               "look": look.map { String(format: "%.2f", $0) }.joined(separator: " "), "locks": String(locks)]
-    if found.poor {
+    if poor {
         for part in ["file", "brow", "iris", "look"] { book[name.lowercased()]![part] = nil }
         try? FileManager.default.removeItem(atPath: "\(FOLDER)/\(slug).png")
     }
     store(book)
-    print("\(name): skin \(hex(dye)), hair \(hex(hairColor ?? hair)), eyes \(hex(iris)), \(found.poor ? "for the goal card only" : "look " + book[name.lowercased()]!["look"]!), \(FOLDER)/\(slug).png")
+    print("\(name): skin \(hex(dye)), hair \(hex(hairColor ?? hair)), eyes \(hex(iris)), \(poor ? "for the goal card only" : "look " + book[name.lowercased()]!["look"]!), \(FOLDER)/\(slug).png")
 }
 
 func save(_ bytes: [UInt8], _ path: String) {
@@ -499,6 +639,8 @@ func sheet(_ out: String) {
     guard let data = page.representation(using: .png, properties: [:]), (try? data.write(to: URL(fileURLWithPath: out))) != nil else { fail("\(out) could not be written") }
 }
 
+let card = words.contains("--card")
+words.removeAll { $0 == "--card" }
 let pack = option("--pack").map(packFolder)
 // A pack has hundreds of men, so their photos are as large as the card shows them on a usual screen.
 if let pack { FOLDER = pack + "/faces"; CARD = CGSize(width: 260, height: 286) }
@@ -507,9 +649,11 @@ let skinColor = option("--skin").map(color), hairColor = option("--hair").map(co
 let beards = ["none": [0, 0, 0], "stubble": [0.20, 0.20, 0.20], "moustache": [0.88, 0, 0], "goatee": [0.88, 0.88, 0], "full": [0.88, 0.88, 0.88]]
 let lengths = ["short": 0.0, "neck": 0.2, "long": 1.0]
 guard let beard = beards[option("--beard") ?? "none"] else { fail("--beard is none, stubble, moustache, goatee or full.") }
+let helmets = ["yes": true, "no": false]
+let helmet = option("--helmet").map { said in helmets[said] ?? { fail("--helmet is yes or no: whether he wears a helmet or a cap in the photo. Without it that is found out.") }() }
 guard let locks = lengths[option("--length") ?? "short"] else { fail("--length is short, neck or long: his hair below the helmet.") }
 switch (words.first, words.count) {
-case ("add", 3): add(known(words[1]), words[2], skinColor, hairColor, beard, locks)
+case ("add", 3): add(known(words[1]), words[2], skinColor, hairColor, beard, locks, helmet, card)
 case ("remove", 2):
     alone()
     var book = load()
@@ -533,5 +677,5 @@ case ("look", 1): look()
 case ("read", 1): read()
 case ("sheet", 2): sheet(words[1])
 case ("list", 1): for face in load().values.sorted(by: { $0["name"]! < $1["name"]! }) { print(face["name"]!, face["skin"]!, face["hair"]!) }
-default: fail("Use: tools/faces.sh add \"First Last\" photo.png [--skin '#e8b793'] [--hair '#3a2414'] [--beard none|stubble|moustache|goatee|full] [--length short|neck|long], remove \"First Last\", or list. With --pack ID: the faces of that roster pack")
+default: fail("Use: tools/faces.sh add \"First Last\" photo.png [--skin '#e8b793'] [--hair '#3a2414'] [--beard none|stubble|moustache|goatee|full] [--length short|neck|long] [--helmet yes|no] [--card], remove \"First Last\", or list. With --pack ID: the faces of that roster pack")
 }

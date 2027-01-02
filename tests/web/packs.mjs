@@ -113,12 +113,17 @@ try {
 
 	// it stands among those that came with the game, by its set number. They only tell what they hold.
 	const before = existsSync(own) ? readdirSync(own).map((n) => join(own, n, 'pack.json')).filter((f) => existsSync(f) && JSON.parse(readFileSync(f, 'utf8')).set < 40).length : 0;
-	await press(...Array(before + 1).fill(DOWN), ENTER);
+	await press(...Array(before + 2).fill(DOWN), ENTER);      // (Install and League maker are above them)
 	await shot('5-remove');
 	await press(RIGHT, ENTER);
 	await until(async () => !(await kept()).some((f) => f.startsWith('packs/trial')), 15, 'the pack to go');
 	await shot('6-removed');
 	check(true, 'removing it frees the store');
+
+	// the league maker gets to know the teams that are here
+	await press(...Array(before + 1).fill(['ArrowUp', 38]), ENTER);
+	const names = await until(() => run("caches.open('nhl95-maker').then((c) => c.match(new URL('set-names.json', location.href))).then((a) => a ? a.json() : null)"), 10, 'the names for the league maker').catch(() => null);
+	check(names?.sets[0].set === 'nhl9495' && names.sets[0].teams.length === 26 && names.sets[0].teams[0].men.length > 20, 'League maker tells the page which teams are here', names?.sets.map((s) => `${s.name} ${s.teams.length}`).join(', '));
 
 	// a controller's button: the browser opens no file window, and the page says so
 	await run('Object.defineProperty(navigator, "userActivation", { value: { isActive: false }, configurable: true }); nhl95Packs.pick("/tmp/x.zip", 1000)');

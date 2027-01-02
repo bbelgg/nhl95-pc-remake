@@ -48,7 +48,7 @@ func page() -> Array:
 		"open":
 			return ["Connected", "The game goes on.", "", ""]
 		"failed":
-			return ["No connection", "Go back and make a new invite. If it never works, one of your networks lets no direct connection through. Try another network, such as a phone's.", "", ""]
+			return ["No connection", ("Go back and make a new invite." if inviting else "Go back, and ask your friend for a new code.") + " If it never works, one of your networks lets no direct connection through. Try another network, such as a phone's.", "", ""]
 		"offered":
 			return ["Invite a friend", SITE_NOTE, codes.code, "Then paste the reply here"]
 		"answered":

@@ -8,6 +8,7 @@ generated data, so it is served only locally or on the invite-only site.
 
 ```bash
 tools/build-web.sh          # build/web, about 2 minutes
+tools/get-face-finder.sh    # once, before it: the league maker then finds faces by itself (18 MB, not in git)
 python3 tools/serve-web.py  # http://localhost:8060/  (add ?perf for frame timing in the console)
 ```
 
@@ -113,8 +114,12 @@ node tests/web/gate.mjs      # who gets in and who does not, by the rules in nhl
 tests/web/site.sh            # the scripts find their settings; nothing is sent
 node tests/web/hd.mjs        # the pictures of the HD graphics, also when they get stuck
 node tests/web/packs.mjs     # a roster pack: installed, kept, replaced, removed
+node tests/web/share.mjs     # a roster pack from one browser straight to another, and one that is cut off. room, codes: with keys in a room, then a match
+node tests/web/maker.mjs     # the league maker (maker/); needs no build
+node tests/web/handover.mjs  # Try it in the game: from the maker into the game, closed and running
 node tests/web/online.mjs    # two pages in one match (desktop: one of them the desktop game)
 node tests/web/online.mjs cut  # a connection cut for five seconds, and leaving with Esc
+node tests/web/online.mjs pack # a team from the league maker against a player and a match server without the pack
 node tests/web/direct.mjs    # direct links and matches
 node tests/web/code.mjs      # two browsers that connect by codes, without a lobby (CODE-PLAY-PLAN.md)
 ```

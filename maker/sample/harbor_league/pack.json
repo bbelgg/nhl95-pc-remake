@@ -1,0 +1,10 @@
+{
+  "format": 2,
+  "id": "harbor_league",
+  "version": 1,
+  "name": "Harbor League",
+  "short": "HARBOR",
+  "author": "Example",
+  "license": "Invented. Free for any use.",
+  "lineup_intro": true
+}

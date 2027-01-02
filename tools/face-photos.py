@@ -16,10 +16,13 @@ tools/face-photos.py refuse <pack> <name>...         not this photo: somebody el
 tools/face-photos.py pick <pack> <name> <file>       this photo of him, whatever choose thinks; the file as in choice.csv, such as commons/first-last_2022_0.jpg
 tools/face-photos.py fill <pack> <answers.csv>       hair and beards into choice.csv, from lines of name,hair,length,beard. Says what it does not understand
 tools/face-photos.py make <pack> [name]     the faces, from choice.csv, into the pack
-                                            Only those that are new or changed, so it can be run as often as you like
+                                            Only those that are new or changed, so it can be run as often as you like. With --all every one again, as after a
+                                            change of tools/faces
 
 <pack> is the ID of an installed pack, or its folder. Everything is kept in private/photos/<id>/, and each command goes on where it
-was stopped. A photo of your own: put it there as own/first-last.jpg, and it comes first.
+was stopped. In choice.csv the column helmet stays empty: whether he wears one in the photo is found out. Where the face shows that it was wrong, write yes or
+no there. In a dim photo his skin comes out too dark: write the right color, such as #d8a47e, in the column skin. Where the face on the ice looks bad, write card in the column good and run make with his name: the photo is then for the goal card only, and
+find --missing looks for a better one. A photo of your own: put it there as own/first-last.jpg, and it comes first.
 
 The photos are other people's: they are for your own use, and private/ is not in this repository."""
 import collections, concurrent.futures, csv, difflib, fcntl, json, math, os, re, struct, subprocess, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
@@ -38,7 +41,7 @@ HAIR = {"black": "#1f1814", "dark": "#33241a", "brown": "#4f3825", "light": "#73
 CLUBS = ["hockey", "nhl", "defense", "leftwing", "rightwing", "goaltender", "ducks", "bruins", "sabres", "flames", "blackhawks", "avalanche", "northstars", "redwings",
          "oilers", "whalers", "canadiens", "devils", "islanders", "nordiques", "senators", "flyers", "penguins", "sharks", "blues", "lightning",
          "mapleleafs", "canucks", "capitals", "rockies", "seals", "barons"]
-FIELDS = ["player", "file", "year", "hair", "length", "beard", "good", "note"]
+FIELDS = ["player", "file", "year", "hair", "length", "beard", "good", "note", "helmet", "skin"]
 
 
 class Site:
@@ -84,6 +87,7 @@ class Pack:
         self.folder = next((p for p in places if (p / "pack.json").exists()), None)
         if not self.folder:
             sys.exit(f"There is no roster pack {given}")
+        self.folder = self.folder.resolve()      # faces.sh works in the repository's folder, and takes a name alone for another pack
         info = json.loads((self.folder / "pack.json").read_text())
         self.id, self.year = info["id"], info["set"] + 1860      # season packs (docs/SEASON-PACKS-PLAN.md), else from the name: NHL 26-27
         named = re.search(r"\b(\d\d)-(\d\d)\b", info["name"])
@@ -389,7 +393,7 @@ def strangers(pack, names):
 
 def table(pack):
     path = pack.photos / "choice.csv"
-    return list(csv.DictReader(path.open(encoding="utf-8"))) if path.exists() else []
+    return [{**r, "helmet": r.get("helmet") or "", "skin": r.get("skin") or ""} for r in csv.DictReader(path.open(encoding="utf-8"))] if path.exists() else []
 
 
 def choose(pack):
@@ -419,7 +423,7 @@ def choose(pack):
             continue
         now = next((f[0] for f in found if f[1] == row["file"]), 0)
         if "--better" in sys.argv and found and row["note"] != "picked" and row["file"] not in ("none", "general") and found[0][0] > 1.4 * now and found[0][1] != row["file"]:
-            row = {**row, "file": "", "hair": "", "length": "", "beard": ""}
+            row = {**row, "file": "", "hair": "", "length": "", "beard": "", "helmet": "", "skin": ""}
         # What somebody has written stays, unless his photo is another now.
         if found and row["note"] != "picked" and not (row["file"] and row["hair"] and row["file"] not in wrong and row["file"] not in refused) and row["file"] not in ("none", "general"):
             name, year, _, _, w, yaw = found[0][1:]
@@ -453,7 +457,7 @@ def refuse(pack, names):
             print(f"{name}: " + ("he has no photo" if row else "nobody of that name is in choice.csv"))
             continue
         refused[row["file"]] = row["player"]
-        row.update(dict.fromkeys(("file", "year", "hair", "length", "beard", "good", "note"), ""))
+        row.update(dict.fromkeys(("file", "year", "hair", "length", "beard", "good", "note", "helmet", "skin"), ""))
     pack.keep("refused.json", refused)
     write(pack, rows)
     print("Now choose again")
@@ -468,7 +472,7 @@ def pick(pack, name, file):
         sys.exit(f"No face is found in {file}. Is it a new one? choose looks at it first")
     year = re.search(r"_(\d{4})", Path(file).stem)
     for row in mine:
-        row.update(file=file, year=year[1] if year else pack.year, good="yes" if abs(sizes[file][3]) < 30 and sizes[file][2] > 56 else "card", note="picked")
+        row.update(file=file, year=year[1] if year else pack.year, good="yes" if abs(sizes[file][3]) < 30 and sizes[file][2] > 56 else "card", note="picked", helmet="")
     write(pack, rows)
     print(f"{mine[0]['player']} has {file}. His hair and beard stay as they were: look whether they fit")
 
@@ -494,6 +498,11 @@ def fill(pack, file):
     print(f"{filled} filled, {sum(r['file'] not in ('', 'none', 'general') and not r['hair'] for r in rows)} still to do")
 
 
+def wanted(r):
+    """What his face was made from: another one is needed when it changes"""
+    return [r[k] for k in ("file", "hair", "length", "beard")] + [r["helmet"]] * (r["helmet"] != "") + [r["skin"]] * (r["skin"] != "")
+
+
 def make(pack, only):
     rows, made, work = table(pack), pack.book("made.json"), []
     for r in rows:
@@ -501,29 +510,29 @@ def make(pack, only):
             continue
         if not r["hair"]:
             print("No hair color yet:", r["player"])
-        elif only or made.get(r["player"]) != [r[k] for k in ("file", "hair", "length", "beard")]:
+        elif only or "--all" in sys.argv or made.get(r["player"]) != wanted(r):
             work.append(r)
 
     def one(r):
         return r, subprocess.run([ROOT / "tools/faces.sh", "add", r["player"], pack.photos / r["file"], "--hair", HAIR.get(r["hair"], r["hair"]), "--length", r["length"] or "short",
-                                  "--beard", r["beard"] or "none", "--pack", pack.folder.name], capture_output=True, text=True)
+                                  "--beard", r["beard"] or "none", *(("--helmet", r["helmet"]) if r["helmet"] else ()), *(("--skin", r["skin"]) if r["skin"] else ()), *(("--card",) if r["good"] == "card" else ()), "--pack", pack.folder], capture_output=True, text=True)
 
     def stale(name):
-        subprocess.run([ROOT / "tools/faces.sh", "remove", name, "--pack", pack.folder.name], capture_output=True)
+        subprocess.run([ROOT / "tools/faces.sh", "remove", name, "--pack", pack.folder], capture_output=True)
         del made[name]
 
     # a photo that was refused since takes its face along
     has = {r["player"] for r in rows if r["file"] not in ("", "none", "general")}
     for name in [n for n in made if n not in has]:
         stale(name)
-    subprocess.run([ROOT / "tools/faces.sh", "list", "--pack", pack.folder.name], capture_output=True)      # builds the program, once
+    subprocess.run([ROOT / "tools/faces.sh", "list", "--pack", pack.folder], capture_output=True)      # builds the program, once
     count = 0
     with concurrent.futures.ThreadPoolExecutor(4) as some:
         for r, done in some.map(one, work):
             if done.returncode:
                 print(f"{r['player']}: {(done.stderr or done.stdout).strip().splitlines()[-1]}")
                 continue
-            made[r["player"]] = [r[k] for k in ("file", "hair", "length", "beard")]
+            made[r["player"]] = wanted(r)
             count += 1
     pack.keep("made.json", made)
     print(f"{count} faces made, {len(made)} in all, in {pack.folder / 'faces'}")

@@ -29,20 +29,21 @@ static func _book(place: String) -> Dictionary:
 static func find(called: String, team) -> Array:
 	if team == null:
 		return [{}, ""]
-	var place := folder()
+	var places := [folder()]
 	var code: String = team.abbrev.strip_edges()
 	var pack: RosterPacks.Pack = RosterPacks.of(team.roster_set)
 	if pack != null:
-		var places := HdAssets.pictures(pack, "masks")
-		place = places[0] if FileAccess.file_exists(places[0] + "/masks.json") else places[1]
+		places = HdAssets.pictures(pack, "masks")
+		places = [places[0] if FileAccess.file_exists(places[0] + "/masks.json") else places[1]]
 		code = pack.teams[team.source].code if team.source >= 0 and team.source < pack.teams.size() else ""
 	elif team.roster_set > RosterSets.ORIGINAL:
 		return [{}, ""]
 	var name := called.to_lower()
-	for key in ["%s (%s)" % [name, code.to_lower()], name]:
-		var row = _book(place).get(key)
-		if row is Dictionary:
-			return [row, place]
+	for place: String in HdAssets.looks(pack, "masks") + places:
+		for key in ["%s (%s)" % [name, code.to_lower()], name]:
+			var row = _book(place).get(key)
+			if row is Dictionary:
+				return [row, place]
 	return [{}, ""]
 
 static func wear(ink: ShaderMaterial, called: String, team = null) -> void:

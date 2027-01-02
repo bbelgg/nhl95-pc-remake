@@ -57,7 +57,7 @@ are the same there.
 - Shots and plus-minus: from 1967-68. Goalies' shots against: from 1982-83. Before that the formula does without.
 - Divisions, special teams, play-off series and the games of each team against each other: there.
 - **Jersey numbers: none.** They come from elsewhere, see the next section.
-- 26 teams at most to 1997-98, so all those seasons fit in a league.
+- 26 teams at most to 1997-98, so all those seasons fit in a league (up to 64 teams since 1 January 2027).
 - One season is about 17 KB compressed, so all of them together are a small download.
 
 ### Jersey numbers
@@ -221,7 +221,7 @@ version on the dark jersey (`-dark`). One on a bright green jersey has to be `-c
 
 | | Now | Needed |
 |---|---|---|
-| Teams | Up to 26 | Fits all NHL seasons to 1997-98. Larger ones play in part, until a league takes 32. |
+| Teams | Up to 26 | Fits all NHL seasons to 1997-98. Since 1 January 2027 a league takes up to 64. |
 | Divisions | Set by hand | From the pack, with their names |
 | Games | One number for division, conference and others | A number for each pair. 1986-87: 8 in the division (7 in the Patrick), 3 against the rest: 80 for everyone, 840 in all. The Databank has the same numbers. |
 | Dates | Run out after 92 days: the custom schedule does not turn from December to January | A small fix, as the league file itself holds spring dates |
@@ -258,7 +258,8 @@ and assists are enough. So an old SM-Liiga season needs a table, not ratings for
 - Hockey-Reference is credited for the numbers with a link to its page.
 - Real clubs and players stay out of the public repository, as with the other packs. The code, the formula and the tests
   with invented statistics can be there. Whether the season files can is to be decided: the licence allows it.
-- The formula is fitted to the original's ratings but holds none of them.
+- The formula is fitted to the original's ratings but holds none of them. Since 2027-01-01 the league maker has one of its own
+  (`maker/core/rate.js`) with round weights, which needs no file of the game.
 
 ## Order
 

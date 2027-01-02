@@ -79,14 +79,16 @@ func _pack_faces() -> void:
 	var f := FileAccess.open(to + "faces/faces.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify({"version": 1, "faces": {"some body": {"file": "a.png", "photo": "b.png", "look": "9 nan 0 0 0 0 0 0"},
 		"some body (fin)": {"file": "b.png"}, "up there": {"file": "../../../a.png"}, "gone": {"file": "none.png"}, "odd": 5,
-		"old man": {"photo": "b.png", "skin": "#ff8000"}, "two men (can)": {"photo": "b.png"}}}))
+		"old man": {"photo": "b.png", "skin": "#ff8000"}, "two men (can)": {"photo": "b.png"},
+		"taken out": {"none": true}, "card only": {"none": true, "photo": "b.png", "skin": "#ff8000"}}}))
 	f.close()
 	var places := RosterPacks.places
 	RosterPacks.places = [PLACE, places[0]]
 	RosterPacks.refresh()
 	var before = Faces._book
 	Faces.refresh()
-	Faces._book = {"some body": {"file": "general"}, "old man": {"file": "general"}, "two men": {"file": "general"}}
+	Faces._book = {"some body": {"file": "general"}, "old man": {"file": "general"}, "two men": {"file": "general"},
+		"taken out": {"file": "general", "photo": "general"}, "card only": {"file": "general"}}
 	var general := ImageTexture.create_from_image(Image.create_empty(4, 4, false, Image.FORMAT_RGBA8))
 	Faces._pictures["general"] = general
 	var team := func(set_number: int, t: int) -> Database.TeamInfo: return RosterSets.exhibition_database(set_number).load_team(t)
@@ -99,14 +101,15 @@ func _pack_faces() -> void:
 		Faces.wear(ink, called, of)
 		var page = ink.get_shader_parameter("face")
 		return -1.0 if page == null else (0.0 if page == general else page.get_image().get_pixel(0, 0).r)
-	for row in [["Some Body", can, 1.0], ["Some Body", fin, 0.5], ["Some Body", other, 0.0], ["Some Body", null, 0.0], ["Old Man", can, 0.0], ["Two Men", can, -1.0],
+	for row in [["Some Body", can, 1.0], ["Some Body", fin, 0.5], ["Some Body", other, 0.0], ["Some Body", null, 0.0], ["Old Man", can, 0.0], ["Two Men", can, -1.0], ["Taken Out", can, -1.0], ["Card Only", can, -1.0], ["Taken Out", other, 0.0],
 			["Gone", can, -1.0], ["Odd", can, -1.0], ["Up There", can, 1.0]]:
 		if absf(red.call(row[0], row[1]) - row[2]) > 0.01:
 			fail("face: %s of %s wears %s, not %s" % [row[0], row[1].abbrev if row[1] else "nobody", red.call(row[0], row[1]), row[2]])
 	Faces.wear(ink, "Some Body", can)
 	if ink.get_shader_parameter("look") != Vector4(2, 0, 0, 0):
 		fail("face: a pack's proportions are not kept in bounds: %s" % ink.get_shader_parameter("look"))
-	if Faces.photo("Some Body", can) == null or Faces.photo("Some Body", fin) != null or Faces.has("Gone", can) or Faces.photo("Old Man", can) == null:
+	if Faces.photo("Some Body", can) == null or Faces.photo("Some Body", fin) != null or Faces.has("Gone", can) or Faces.photo("Old Man", can) == null \
+			or Faces.photo("Taken Out", can) != null or Faces.photo("Card Only", can) == null or Faces.has("Card Only", can):
 		fail("face: the wrong photo from a pack")
 	# in a league of the pack's teams, wherever they are in it
 	var l := League.assemble_league("FACES", RosterSets.mixed_league_sources({0: {"set": 0, "src": 0}, 1: {"set": 4, "src": 2}}, false), [0], true, Session.save_block(),

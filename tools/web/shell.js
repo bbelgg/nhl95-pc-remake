@@ -102,6 +102,7 @@
 	window.nhl95Closed = function () {
 		window.nhl95Leave(false);
 		state = 'closed';
+		document.documentElement.dataset.running = '';
 		status.hidden = true;
 		if (document.fullscreenElement) {
 			document.exitFullscreen().catch(() => {});
@@ -128,6 +129,7 @@
 		}
 		moved = true;
 		state = 'closed';
+		document.documentElement.dataset.running = '';
 		hurry = document.hidden;
 		window.engine.requestQuit();
 		if (hurry && next) {
@@ -335,6 +337,7 @@
 			});
 			if (state !== 'closed') { // (it may have recovered from what looked like the end)
 				state = 'running';
+				document.documentElement.dataset.running = 'yes'; // packs.js
 				status.hidden = true;
 				hide();
 			}

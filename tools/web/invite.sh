@@ -19,11 +19,11 @@ case "$cmd" in
     [[ "$name" =~ ^[A-Za-z0-9._-]{1,40}$ ]] || { echo "name: letters, digits, . _ - (max 40)" >&2; exit 2; }
     token="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')"
     "${SSH[@]}" "set -e; sudo grep -q ' \"$re\";\$' $MAP && { echo '$name already has an invite (revoke it first)' >&2; exit 3; }
-      echo '\"$token\" \"$name\";' | sudo tee -a $MAP >/dev/null
+      sudo tee -a $MAP >/dev/null
       if ! { sudo nginx -t -q && sudo systemctl reload nginx; }; then
         sudo sed -i '/ \"$re\";\$/d' $MAP
         echo 'NOT added: nginx was not reloaded (above)' >&2; exit 4
-      fi"
+      fi" <<< "\"$token\" \"$name\";"      # (not in the command, which every user of the server can see)
     echo "https://$NHL95_SITE/join?invite=$token"
     ;;
   list)

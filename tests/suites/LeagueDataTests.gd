@@ -192,6 +192,34 @@ func simulated_goals_tests() -> void:
 	League.delete("LDGOALS")
 	print("simulated games: the goals of a team with an injured player")
 
+## a play-off game ends also where nobody can score: teams without players, and goalies whom no shot passes
+func simulated_overtime_tests() -> void:
+	for nobody in [true, false]:
+		League.delete("LDOVER")
+		League.srand(1)
+		var l := League.assemble_league("LDOVER", _original(), [], true, Session.save_block(), Session.option_flags, false, MatchSettings.CAM_CLOSE,
+			true, range(4), League.pinfo_create([]), {"conf": 1, "div": 1, "cgames": 1, "dgames": 1}, {}, 4)
+		var teams: PackedByteArray = l.file("TEAMS").duplicate()
+		var career: PackedByteArray = l.file("CAREER").duplicate()
+		for t in 4:
+			for r in 28:
+				var at := l.key_i32(l.key_of(t, r), 0x28)
+				if nobody:
+					teams.encode_s32(l.team_rec(t) + 0x4c + r * 4, -1)
+				for field: int in ([0xe, 0xc] if r >= 25 else [2, 0xc]) if at >= 0 and not nobody else []:       # goals (against), penalties
+					career.encode_u16(at + field, 0)
+		l.files["TEAMS"] = teams
+		l.files["CAREER"] = career
+		l.simulate_rest()
+		if not l.playoffs_started():
+			l.advance_to_playoffs()
+		l.custom_playoff_advance(-1)
+		var finished := range(l.season_games(), l.all_games()).filter(func(i: int) -> bool: return League.played(l.game(i)))
+		if not l.custom_season_over() or finished.is_empty() or finished.any(func(i: int) -> bool: return l.game(i)[4] == l.game(i)[5]):
+			fail("simulated overtime: over %s, %d play-off games" % [l.custom_season_over(), finished.size()])
+	League.delete("LDOVER")
+	print("simulated play-off games: they end whoever plays")
+
 ## the roster sets without last year's statistics: their simulated games have goals, shots and penalties
 ## like those of NHL 94-95, the better players and goalies do better, and the play-offs end
 func simulated_ratings_tests() -> void:

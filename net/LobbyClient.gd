@@ -13,12 +13,14 @@ const GAME_NAME := "nhl95"
 ## for one period comes back at the next; "6": the match rules and the packets of 2026-12-31; "7": what
 ## the announcer says of the newer sets' teams, which the match waits for, and missing sets; "8": picks
 ## and rooms say the version of their roster pack; "9" and "10": other
-## rosters. It goes up with everything that changes how a match
+## rosters; "11": packs that players made go by their ID, and a team of a pack travels
+## with the pick (GuestTeam); "12": a second channel between two browsers, for
+## a roster pack (PackShare). It goes up with everything that changes how a match
 ## runs or what the packets say, also when only the rules changed: the page and the match server's pack
 ## then go out together. A whole number up to 255, in
 ## three places: here for the lobby, which keeps rooms of another version shut; in a room's choices
 ## for the match server's process (App._host_room); in HELLO between that and the players.
-const GAME_VERSION := "10"
+const GAME_VERSION := "13"
 const CONNECT_MS := 15000.0        # a connection that does not come by then has failed
 
 var url := ""

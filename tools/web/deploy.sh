@@ -72,10 +72,13 @@ unpack="set -e; T=\$(mktemp -d)
     if sudo cmp -s \"$rel/\$f\" \"/opt/nhl95-web/current/\$f\"; then sudo touch -r \"/opt/nhl95-web/current/\$f\" \"$rel/\$f\"; fi
   done
   sudo chown -R root:root $rel; sudo find $rel -type d -exec chmod 755 {} +; sudo find $rel -type f -exec chmod 644 {} +
+  # for release.sh --rollback: what the players have until now
+  before=\$(readlink -f /opt/nhl95-web/current || true)
+  if [ -d \"\$before\" ]; then sudo ln -sfn \"\$before\" /opt/nhl95-web/previous; fi
   sudo ln -sfn $rel /opt/nhl95-web/current.new && sudo mv -T /opt/nhl95-web/current.new /opt/nhl95-web/current
   switched=1
   # the page is out: what fails from here on is not a failed release
-  { cd /opt/nhl95-web/releases && ls -1d */ | sort | head -n -3 | xargs -r sudo rm -rf; } || echo 'deploy: old releases were not removed' >&2
+  { cd /opt/nhl95-web/releases && ls -1d */ | sort | head -n -3 | grep -vxF \"\$(basename \"\$before\")/\" | xargs -r sudo rm -rf; } || echo 'deploy: old releases were not removed' >&2
   ls -la /opt/nhl95-web/current/ || true"
 if [ -n "$dry" ]; then
   printf '\n# the page, as a new release that is switched to last\n(cd build/web && tar %s -czf - .) | ssh %s '\''\n%s\n'\''\n' "${hd[*]-}" "$HOST" "$unpack"

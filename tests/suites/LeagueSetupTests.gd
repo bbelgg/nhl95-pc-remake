@@ -167,7 +167,7 @@ func _nl_setup_run() -> void:
 	if c.sched != {"conf": 1, "div": 1, "cgames": 1, "dgames": 1, "xgames": 1}:
 		fail("schedule defaults %s" % str(c.sched))
 		return
-	if c.middle_rows() != ["Set: NHL 94-95 Original", "Team: Aaa", "", "Schedule",
+	if c.middle_rows() != ["Set: NHL 94-95 Original", "Team: Aaa", "Add all: 3 teams", "", "Schedule",
 			"Conferences: 1", "Divisions: 1", "Conference Games: 1", "Division Games: 1",
 			"Cross-Conference Games: 1"]:
 		fail("middle schedule rows %s" % str(c.middle_rows()))
@@ -257,7 +257,7 @@ func _nl_setup_run() -> void:
 	c.sel_pos = 2
 	# schedule rows cycle their own setting and never move team selection;
 	# Divisions never drops below Conferences
-	c.mid_cursor = 2
+	c.mid_cursor = 3
 	c.left_right(1)
 	if int(c.sched["conf"]) != 2 or int(c.sched["div"]) != 2 or c.sel_pos != 2:
 		fail("conferences cycle leaked %s" % str(c.sched))
@@ -267,7 +267,7 @@ func _nl_setup_run() -> void:
 		fail("conferences cycle back %s" % str(c.sched))
 		return
 	c.sched = LeagueSchedule.sched_default()
-	c.mid_cursor = 3
+	c.mid_cursor = 4
 	c.sched["div"] = 8
 	c.left_right(1)
 	if int(c.sched["div"]) != 1 or c.sel_pos != 2:
@@ -355,11 +355,11 @@ func _nl_setup_run() -> void:
 	if int(c.settings["pen"]) != v0 or c.sel_pos != 0:
 		fail("team column LEFT/RIGHT leaked")
 		return
-	# middle cursor wraps over Set + Team + 5 schedule rows; Done validates them
+	# middle cursor wraps over Set + Team + all teams + 5 schedule rows; Done validates them
 	c.active_col = 1
 	c.mid_cursor = 0
 	c.up_down(-1)
-	if c.mid_cursor != 6:
+	if c.mid_cursor != 7:
 		fail("middle cursor wrap up")
 		return
 	c.up_down(1)
@@ -591,13 +591,13 @@ func _nl_setup_page() -> void:
 	c.active_col = 1
 	c.mid_cursor = 1
 	c.press_c()
-	c.mid_cursor = 2
+	c.mid_cursor = 3
 	p = ls.setup_page(c)
 	# the heading of the schedule is no row of the cursor
-	if p["lists"][1]["sel"] != 3 or p["lists"][1]["rows"][3]["label"] != "Conferences" or p["lists"][2]["rows"].size() != 2:
+	if p["lists"][1]["sel"] != 4 or p["lists"][1]["rows"][4]["label"] != "Conferences" or p["lists"][2]["rows"].size() != 2:
 		fail("league setup: lists of the custom league %s" % str(p["lists"][1]))
-	ls._setup_point(c, [1, 4])
-	if c.active_col != 1 or c.mid_cursor != 3:
+	ls._setup_point(c, [1, 5])
+	if c.active_col != 1 or c.mid_cursor != 4:
 		fail("league setup: the mouse chose row %d" % c.mid_cursor)
 	var named := func(run) -> Array: return ls.setup_hints(run).map(func(h): return h[0])
 	if not "extra" in named.call(c):

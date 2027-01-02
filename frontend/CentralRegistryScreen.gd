@@ -27,6 +27,7 @@ var popup_labels := PackedStringArray()
 var popup_edit = null
 var popup_editing := false
 var popup_text := ""
+var wrote := false                 # something was written: the menu has to read its players again
 var popup_transfer_player = null
 var popup_transfer_source_team := FREE_AGENT_VALUE
 var popup_transfer_destination_team := FREE_AGENT_VALUE
@@ -143,7 +144,7 @@ const PLAYER_PITCH := 44
 const PLAYER_CAP := 12
 
 const ABOUT := {
-	"database": "Current is the roster you play with, and the one you can edit. Original is the roster as it came, only to look at.",
+	"database": "Current is the roster you play with, and the one you can edit. Original is the roster as it came, only to look at. Online, everyone plays with Original.",
 	"set": "Every roster set has its own teams and players.",
 	"team": "Free agents are the players without a team. They are at the end of the list.",
 	"create_kind": "Goalies and the others have different ratings.",
@@ -611,6 +612,7 @@ func _player_save() -> void:
 			popup_notice = "Create failed: " + str(created["error"])
 			_refresh_player_popup()
 			return
+		wrote = true
 		var key := int(created.get("key", -1))
 		close_popup()
 		_select_created(column, key)
@@ -625,6 +627,7 @@ func _player_save() -> void:
 		popup_notice = "Save failed: " + str(saved["error"])
 		_refresh_player_popup()
 		return
+	wrote = true
 	close_popup()
 	_follow(column)
 
@@ -678,6 +681,7 @@ func _execute_transfer() -> void:
 	if not result["ok"]:
 		_reopen_player_popup("Transfer failed: " + str(result["error"]))
 		return
+	wrote = true
 	var key := int(result.get("player_key", -1))
 	close_popup()
 	_follow(source)
@@ -718,6 +722,7 @@ func _execute_delete() -> void:
 	if not result["ok"]:
 		_reopen_player_popup("Delete failed: " + str(result["error"]))
 		return
+	wrote = true
 	close_popup()
 	_follow(column)
 	var rows := _rows(column)

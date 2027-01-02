@@ -13,6 +13,7 @@ const LEAGUE_ORIGINAL := 1
 const LEAGUE_MIXED := 3
 const LEAGUE_OF_PACK := 4          # and the number of its set: a league of one pack's teams
 
+const ORIGINAL_ID := "nhl9495"     # for packs of looks; no pack has it
 const ORIGINAL_NAME := "NHL 94-95 Original"
 ## The numbers of the sets that saved games, leagues and picks of before the packs already use. Only the
 ## pack with the ID may have the number. `codes`: the first teams, `any`: one of these, by which a league
@@ -27,6 +28,7 @@ const EVO_FILES := ["TEAMS", "KEY", "ATT", "CAREER", "SEASON"]
 const GENERIC_PALETTE := 28
 const PALETTE_RECORD := 0x1c0
 const NI := preload("res://rosters/NosewebImport.gd")
+const Store := preload("res://rosters/RosterStore.gd")
 
 ## The numbers of the sets that this game has, NHL 94-95 first
 static func installed() -> Array:
@@ -66,6 +68,23 @@ static func set_id(index: int) -> String:
 	var pack := RosterPacks.of(index)
 	return pack.id if pack != null else str(_absent(index).get("id", index))
 
+## How another computer knows the set: one that got its number only here (RosterPacks.number_for) by the ID of its pack
+static func to_wire(index: int) -> Variant:
+	var span: Array = PackBuild.rules().set_numbers.own
+	var pack := RosterPacks.of(index)
+	return pack.id if pack != null and index >= span[0] and index <= span[1] and RosterPacks.is_id(pack.id) else index
+
+## and back: the number here, MISSING for a pack that is not here. What is no ID stays what it is.
+const MISSING := 255
+
+static func from_wire(v) -> Variant:
+	if not v is String or not RosterPacks.is_id(v):
+		return v
+	for pack: RosterPacks.Pack in RosterPacks.all().values():
+		if pack.id == v:
+			return pack.number
+	return MISSING
+
 static func set_name(index: int) -> String:
 	return roster_set_name(index)
 
@@ -98,8 +117,15 @@ static func set_sources(set_index: int) -> Dictionary:
 			out[n] = pack.data[n].duplicate()
 	return out
 
-## the seven databases a new league of `set_index` is built from.  Custom and
-## Original keep the existing Current/Original prompt; a generated set overlays
+## the same with the player's own changes in the Central Registry, where there are any that can be read
+static func current_sources(set_index: int) -> Dictionary:
+	var gf := _game_files()
+	if gf != null and gf.use_data and Store.is_edited(set_index, gf):
+		return Store.current_sources(set_index, gf)
+	return set_sources(set_index)
+
+## the seven databases a new league of `set_index` is built from, as they came (`use_org`) or with the
+## player's changes, as the Current/Original prompt asks. A generated set overlays
 ## its TEAMS/KEY/ATT/CAREER/SEASON on the installation files (CARTEAMS and
 ## SCHEDULE stay the game's tables).
 static func league_sources(set_index: int, use_org: bool) -> Dictionary:
@@ -107,7 +133,7 @@ static func league_sources(set_index: int, use_org: bool) -> Dictionary:
 	var generated := league_set_index(set_index)
 	if generated == ORIGINAL:
 		return base
-	var src := set_sources(generated)
+	var src := set_sources(generated) if use_org else current_sources(generated)
 	var out := {}
 	for n in League.FILES:
 		var d: PackedByteArray = src.get(n, PackedByteArray())
@@ -172,16 +198,17 @@ static func space_goalies(files: Dictionary) -> Array:
 	return tight
 
 ## leagues always keep the engine's 28-team TEAMS table even when the source
-## set is smaller (International has 6 clubs, SM-Liiga 14).  Unused slots are
-## valid empty records so the shared league code can touch all 28 entries.
-static func _padded_league_teams(teams: PackedByteArray) -> PackedByteArray:
+## set is smaller (International has 6 clubs, SM-Liiga 14), and a larger one
+## when they need it.  Unused slots are valid empty records so the shared league
+## code can touch every entry.
+static func _padded_league_teams(teams: PackedByteArray, room := 28) -> PackedByteArray:
 	var rec := RI.TEAM_RECORD
 	var out := teams.duplicate()
-	if out.is_empty() or out.size() >= 28 * rec:
+	if out.is_empty() or out.size() >= room * rec:
 		return out
 	var first := out.size() / rec
-	out.resize(28 * rec)
-	for slot in range(first, 28):
+	out.resize(room * rec)
+	for slot in range(first, room):
 		var base := slot * rec
 		for i in 25:
 			out.encode_s32(base + 0x4c + i * 4, -1)
@@ -198,13 +225,24 @@ static func _padded_league_teams(teams: PackedByteArray) -> PackedByteArray:
 static func exhibition_database(set_index: int) -> Database:
 	var db: Database = null
 	if is_generated_index(set_index):
-		var s := set_sources(set_index)
-		db = Database.open(s.get("TEAMS", PackedByteArray()),
-			s.get("KEY", PackedByteArray()), s.get("ATT", PackedByteArray()))
+		var s := current_sources(set_index)
+		db = _open(s)
+		if db != null:
+			db.edited = ["TEAMS", "KEY", "ATT"].any(func(n: String) -> bool: return s[n] != RosterPacks.of(set_index).data[n])
 	elif set_index == ORIGINAL:
 		var gf := _game_files()
 		if gf != null:
 			db = Database.open(gf.read_raw("teams.db"), gf.read_raw("key.db"), gf.read_raw("att.db"))
+	if db != null:
+		db.roster_set = set_index
+	return db
+
+static func _open(s: Dictionary) -> Database:
+	return Database.open(s.get("TEAMS", PackedByteArray()), s.get("KEY", PackedByteArray()), s.get("ATT", PackedByteArray()))
+
+## the teams of a pack as they came with it, the same on every computer that has it: for online play
+static func pack_database(set_index: int) -> Database:
+	var db := _open(set_sources(set_index))
 	if db != null:
 		db.roster_set = set_index
 	return db
@@ -279,7 +317,7 @@ static func mixed_team_entries() -> Array:
 	return out
 
 ## Build a league source dictionary for a mixed Custom field. `source_map` maps
-## each destination league slot (0..25) to {set, src}; every selected team's
+## each destination league slot (0 to League.MAX_TEAMS - 1) to {set, src}; every selected team's
 ## TEAMS/KEY/ATT/CAREER/SEASON records are copied into that slot with new KEY
 ## offsets, so league edits cannot touch either source database. {} when a team's set or its place in it
 ## is not there: a league must not begin with another team in its place.
@@ -295,20 +333,19 @@ static func mixed_league_sources(source_map: Dictionary, use_org: bool) -> Dicti
 	var career: PackedByteArray = out.get("CAREER", PackedByteArray())
 	var season: PackedByteArray = out.get("SEASON", PackedByteArray())
 	var carteams: PackedByteArray = out.get("CARTEAMS", PackedByteArray())
-	if teams.size() < 28 * RI.TEAM_RECORD:
-		teams.resize(28 * RI.TEAM_RECORD)
 	var rset := PackedByteArray([0])
 	var dests := source_map.keys()
 	dests.sort()
+	teams = _padded_league_teams(teams, maxi(28, int(dests[-1]) + 1 if not dests.is_empty() else 0))
 	for dv in dests:
 		var dest := int(dv)
-		if dest < 0 or dest > 25:
+		if dest < 0 or dest >= League.MAX_TEAMS:
 			continue
 		var sel: Dictionary = source_map[dv]
 		var set_index := int(sel.get("roster_set", sel.get("set", ORIGINAL)))
 		var src_i := int(sel.get("src", dest))
 		if not srcs.has(set_index):
-			srcs[set_index] = league_sources(league_set_of(set_index), use_org and set_index == ORIGINAL)
+			srcs[set_index] = league_sources(league_set_of(set_index), use_org)
 		var sd: Dictionary = srcs[set_index]
 		var st: PackedByteArray = sd.get("TEAMS", PackedByteArray())
 		var sk: PackedByteArray = sd.get("KEY", PackedByteArray())
@@ -389,6 +426,31 @@ static func source_team(l, team: int) -> Dictionary:
 						return {"set": int(b[at + 1]), "idx": int(b[at + 2])}
 	var teams: PackedByteArray = (l as League).file("TEAMS") if l != null else PackedByteArray()
 	return {"set": set_of_bytes(teams), "idx": team}
+
+## For a league's file: which packs the numbers of its RSET mean that only this computer gave, as they may be
+## others elsewhere, or once what this computer remembers is lost. Empty without any.
+static func note_sets(rset: PackedByteArray) -> PackedByteArray:
+	var out := {}
+	for at in range(2, rset.size(), 3):
+		var number := int(rset[at])
+		var span: Array = PackBuild.rules().set_numbers.own      # as to_wire, but a pack that is not here is noted too
+		if number >= span[0] and number <= span[1] and RosterPacks.is_id(set_id(number)):
+			out[str(number)] = {"id": set_id(number), "name": roster_set_name(number)}
+	return JSON.stringify(out).to_utf8_buffer() if not out.is_empty() else PackedByteArray()
+
+## The RSET of a league file with the numbers that its packs have here
+static func renumber(rset: PackedByteArray, noted: PackedByteArray) -> PackedByteArray:
+	var json := JSON.new()
+	if noted.is_empty() or json.parse(noted.get_string_from_utf8()) != OK or not json.data is Dictionary:
+		return rset
+	var out := rset.duplicate()
+	for at in range(2, rset.size(), 3):
+		var row = json.data.get(str(int(rset[at])))
+		if row is Dictionary and row.get("id") is String and row.get("name") is String and RosterPacks.is_id(row.id) and row.name.length() <= 32:
+			var number: int = from_wire(row.id)
+			number = number if number != MISSING else RosterPacks.number_for(row.id, row.name)
+			out[at] = number if number > 0 else MISSING
+	return out
 
 static func appearance_league(l, team: int) -> Array:
 	var s := source_team(l, team)
@@ -493,6 +555,13 @@ static func palette_files(homepals: PackedByteArray, awaypals: PackedByteArray,
 			elif team.swap:
 				h.append_array(_palette_record_at(awaypals, team.original, true))
 				a.append_array(_palette_record_at(homepals, team.original, false))
+	for pack: RosterPacks.Pack in GuestTeam.packs.values():       # one team each
+		var team: Dictionary = pack.teams[-1]
+		if team.original >= 0 and not team.swap:
+			continue
+		pack.palettes[-1] = h.size() / PALETTE_RECORD
+		h.append_array(_palette_record_at(awaypals, team.original, true) if team.swap else _palette_record_at(pack.data["HOME"], 0, false))
+		a.append_array(_palette_record_at(homepals, team.original, false) if team.swap else _palette_record_at(pack.data["AWAY"], 0, true))
 	return [h, a]
 
 ## one 0x1c0-byte palette record at `index`, or a neutral grey record when the

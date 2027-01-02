@@ -62,7 +62,13 @@ static var installed: PackedStringArray = []   # NHL.CFG: the files on the hard 
 static var stats_league := false        # stats_league: the statistics of the league (else '93 - '94)
 static var stats_playoffs := false      # stats_playoffs: the play-offs (else the regular season)
 static var stats_dir := ""              # unk_c65d4: the directory of the league's files
-static var game_number := 0             # league_game_number: the league game being played (>= 0x444 play-offs)
+static var game_number := 0             # league_game_number: the league game being played (original_game: >= 0x444 play-offs)
+
+## the number of the league's game as the original counts them: 0x444 and on in the play-offs, also in a
+## league whose season has more games than the original's. 0 outside a league
+static func original_game() -> int:
+	return (league as League).original_number(game_number) if mode != 0 and league != null else 0
+
 static var saved_game := -1             # the saved game to continue (play_game param, -1 a new game)
 static var line_override: Dictionary = {}   # side -> the line table edited before the game (unk_dc200 / unk_dabf0)
 static var scratches: Dictionary = {}       # side -> roster indices scratched for the game

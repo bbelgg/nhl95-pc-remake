@@ -30,6 +30,9 @@ assets/original_gamefiles/*
 # absent. Nothing here is EA- or GPL-derived source; it is test data only.
 /tests/golden/
 
+# The face finder of the league maker, fetched by tools/get-face-finder.sh.
+/maker/finder/
+
 # Temporary development files.
 /tmp/
 

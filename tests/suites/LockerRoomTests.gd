@@ -407,6 +407,21 @@ func _sha256(data: PackedByteArray) -> String:
 	hash.update(data)
 	return hash.finish().hex_encode()
 
+## stands in for window.nhl95Packs (tools/web/packs.js)
+class _MakerPage extends RefCounted:
+	var state := ""
+	var handed := true
+	var zip := ""
+	var opened := 0
+
+	func take(path: String, _most: int) -> void:
+		handed = false
+		DirAccess.copy_absolute(zip, path)
+		state = "here"
+
+	func make(_names: String) -> void:
+		opened += 1
+
 ## roster packs: installed from a zip, replaced by a newer one, removed again; a bad one harms nothing
 func _room_packs() -> void:
 	async_ok = true                # it waits for real frames
@@ -472,7 +487,7 @@ func _room_packs() -> void:
 	var text := func(s: String) -> PackedByteArray: return s.to_utf8_buffer()
 	for bad in [["file", {}, {"pack.json": null}], ["unfit", {}, {"pack.json": text.call("{")}], ["unfit", {"format": 9}, {}],
 			["unfit", {}, {"key.db": text.call("x")}], ["unfit", {}, {"key.db": null}], ["unfit", {"id": "../up"}, {}], ["unfit", {"set": 3}, {}, "number"],
-			["own", {"id": "intl2627", "set": 4}, {}], ["picture", {}, {"logos/MY-CAN.png": text.call("no picture, although it is long enough")}],
+			["older", {"id": "intl2627", "set": 4}, {}], ["picture", {}, {"logos/MY-CAN.png": text.call("no picture, although it is long enough")}],
 			["picture", {}, {"logos/MY-CAN.png": huge}], ["picture", {}, {"faces/a-man.png": huge}], ["unfit", {}, {"faces/faces.json": text.call("[]")}],
 			["picture", {}, {"masks/a-goalie.png": huge}], ["unfit", {}, {"masks/masks.json": text.call("{\"faces\": {}}")}], ["unfit", {"name": "N".repeat(40)}, {}]]:
 		made.call(bad[1], bad[2])
@@ -512,6 +527,14 @@ func _room_packs() -> void:
 	var sums: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(from + "pack.json")).files
 	sums["career.db"] = _sha256(career)
 	made.call({"version": 2, "files": sums, "contents": {"logos": [7, 7], "faces": [0, 10]}}, {"logos/MY-CAN.png": null, "career.db": career, "faces/faces.json": null, "faces/a-man.png": null, "masks/masks.json": null, "masks/a-goalie.png": null}, "")
+	# (with changes to it from the Central Registry, which were to the older one)
+	var registry := preload("res://frontend/CentralRegistryModel.gd").new()
+	var changed = registry.load_set(40)
+	var team = changed.team(0)
+	var edit = changed.player_edit(team.player(0))
+	edit.set_number(range(99, 0, -1).filter(func(n): return not (team.skaters + team.goalies).any(func(p): return p != null and p.number == n))[0])
+	if not edit.commit()["ok"] or not registry.save_set(40)["ok"] or "Your changes to its players in the Central Registry go with it." not in fm.locker._pack_users(40):
+		fail("roster packs: the question does not tell of the changes that go with a pack")
 	PackInstall.install(zip)
 	fm.locker.packs_moved()
 	while PackInstall.busy:
@@ -525,6 +548,8 @@ func _room_packs() -> void:
 		fail("roster packs: the faces that stay are not counted: %s" % [LockerRoom.pack_facts(RosterPacks.of(40))])
 	if not FileAccess.file_exists(at + "masks/a-goalie.png") or not FileAccess.file_exists(at + "masks/masks.json"):
 		fail("roster packs: a newer version without masks takes away those that were there")
+	if "were to version 1 and no longer count" not in fm.locker.note:
+		fail("roster packs: an update does not tell of the changes that were to the older one: %s" % fm.locker.note)
 	if "OLDPACK" not in fm.locker.note or fm.locker._pack_users(40) != ["The faces of its players go with it.", "Cannot go on without it: OLDPACK."]:
 		fail("roster packs: a saved game with the older version is not told of: %s" % fm.locker.note)
 	var told: Array = GameScreens.pack_problem(SaveGame.read(game)["opts"])
@@ -533,6 +558,11 @@ func _room_packs() -> void:
 	DirAccess.remove_absolute(game)
 	fm.list = []
 	fm.rebuild_saved()
+	# one that has taken all faces and masks out says so with empty lists
+	made.call({"version": 3}, {"faces/faces.json": text.call('{"version": 1, "faces": {}}'), "faces/a-man.png": null, "masks/masks.json": text.call('{"version": 1, "masks": {}}'), "masks/a-goalie.png": null})
+	await PackInstall.install(zip)
+	if RosterPacks.of(40).version != 3 or FileAccess.file_exists(at + "faces/a-man.png") or FileAccess.file_exists(at + "masks/a-goalie.png"):
+		fail("roster packs: faces and masks that were taken out are still there: %s" % PackInstall.problem)
 	# an update that was cut off
 	DirAccess.make_dir_recursive_absolute("user://packs.old")
 	DirAccess.rename_absolute(at.trim_suffix("/"), "user://packs.old/my_league")
@@ -561,6 +591,61 @@ func _room_packs() -> void:
 		fail("roster packs: not removed: set %d" % Session.exhibition_set_for(1))
 	if l == null or RosterSets.missing_packs(l) != ["My League"] or not RosterSets.is_missed(40) or RosterSets.set_id(40) != "my_league":
 		fail("roster packs: a league does not know what it lacks: %s" % [RosterSets.missing_packs(l)])
+	# a newer version in place of one that came with the game, which comes back; then the game brings a newer one
+	var page := func() -> Array: return fm.locker.rows().map(func(r): return [r["act"], r["label"], r["value"]])
+	var came: Array = page.call()
+	var theirs: int = RosterPacks.of(INTERNATIONAL_2627).version
+	made.call({"id": "intl2627", "set": 4, "version": theirs + 1, "name": "My Internationals", "tag": "INT"}, {}, "intl2627/")
+	await PackInstall.install(zip)
+	fm.locker.sel = fm.locker.rows().find_custom(func(r): return r["act"] == "pack")
+	if fm.locker.sel < 0 or "version %d, which came with the game" % theirs not in fm.locker.current()["help"] \
+			or fm.locker._pack_users(4) != ["Version %d, which came with the game, takes its place." % theirs]:
+		fail("roster packs: a newer one of the game's own: %s %s" % [PackInstall.problem, page.call()])
+	RosterPacks.of(INTERNATIONAL_2627).version = theirs       # as if the game's were as new
+	var waits := RosterPacks.of(INTERNATIONAL_2627)
+	RosterPacks._packs[INTERNATIONAL_2627] = RosterPacks.unused[0]
+	RosterPacks.unused = [waits]
+	fm.locker.sel = fm.locker.rows().find_custom(func(r): return r["act"] == "pack_unused")
+	await _press(fm, "confirm east confirm")
+	if RosterPacks.of(INTERNATIONAL_2627).name != "My Internationals":
+		fail("roster packs: the player's own version is not chosen: %s" % [page.call()])
+	fm.locker.sel = fm.locker.rows().find_custom(func(r): return r["act"] == "pack")
+	await _press(fm, "confirm east confirm")
+	if page.call() != came:
+		fail("roster packs: the game's own did not come back: %s" % [page.call()])
+	# one from the league maker's page: installed from wherever the menu is, and its teams are chosen
+	var home := [Session.exhibition_sets.duplicate(), Session.home_team, Session.away_team]
+	made.call({"version": 5})
+	var page_of := _MakerPage.new()
+	page_of.zip = zip
+	PackInstall._site = page_of
+	fm.locker.back()
+	fm.locker.back()
+	fm.locker.go("options")
+	fm.locker.packs_moved()
+	for i in 600:
+		await runner.process_frame
+		fm.locker.packs_moved()
+		if fm.locker.page == "match":
+			break
+	if fm.locker.page != "match" or fm.locker.note_head != "My League" or fm.locker.current().get("act") != "start" or Session.exhibition_sets != [40, 40] \
+			or fm.locker.team_name(0) == fm.locker.team_name(1) or page_of.handed or fm.locker.stack.size() != 1:
+		fail("roster packs: one of the maker's page is not ready to play: %s %s %s" % [fm.locker.page, fm.locker.note_head, PackInstall.problem])
+	fm.locker.back()
+	fm.locker.go("extras")
+	fm.locker.go("packs")
+	fm.locker.sel = fm.locker.rows().find_custom(func(r): return r["act"] == "pack_make")
+	await _press(fm, "confirm")
+	if page_of.opened != 1:
+		fail("roster packs: League maker does not open the page")
+	PackInstall._site = null
+	PackInstall.remove(RosterPacks.of(40))
+	fm.packs_changed()
+	if fm.locker.rows().any(func(r): return r["act"] == "pack_make"):
+		fail("roster packs: League maker is there without a page")
+	Session.exhibition_sets = home[0]
+	Session.home_team = home[1]
+	Session.away_team = home[2]
 	# a folder that cannot be used is told and can go
 	DirAccess.make_dir_recursive_absolute(at)
 	var f := FileAccess.open(at + "pack.json", FileAccess.WRITE)

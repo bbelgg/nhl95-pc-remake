@@ -323,7 +323,7 @@ static func over_glass_for(state: Dictionary) -> int:
 ## username of a pinfo team block, "" when CPU (name bytes empty)
 static func team_user(pinfo: PackedByteArray, t: int) -> String:
 	var e := 0x20 + t * 0x1e
-	if t < 0 or t > 25 or pinfo.size() < e + 0x17:
+	if t < 0 or pinfo.size() < e + 0x18:
 		return ""
 	if pinfo[e + 0x17] != 1:
 		return ""
@@ -335,7 +335,7 @@ static func team_row(name: String, user: String) -> String:
 
 ## case-insensitive duplicate username check against other human teams
 static func name_taken(pinfo: PackedByteArray, name: String, except: int) -> bool:
-	for k in 26:
+	for k in League.pinfo_places(pinfo):
 		if k != except and pinfo[0x20 + k * 0x1e + 0x17] == 1 \
 				and Database.cstring(pinfo, 0x20 + k * 0x1e, 11).to_lower() == name.to_lower():
 			return true
@@ -364,7 +364,7 @@ static func clear_user(pinfo: PackedByteArray, t: int) -> void:
 ## or a username choice (multiple humans)
 static func controller_options(pinfo: PackedByteArray) -> Array:
 	var out: Array = []
-	for t in 26:
+	for t in League.pinfo_places(pinfo):
 		var u := team_user(pinfo, t)
 		if u != "" and not out.has(u):
 			out.append(u)
@@ -395,7 +395,7 @@ class SetupRun extends RefCounted:
 	var set_cursor := 0          # settings column cursor
 	var team_cursor := 0         # right-column cursor over team rows + Done
 	var sel_pos := 0             # custom middle selector position into teams
-	var mid_cursor := 0          # custom middle cursor: 0 Team row, 1..4 schedule rows
+	var mid_cursor := 0          # custom middle cursor: 0 Set row, 1 Team row, 2 all teams, then the schedule rows
 	var inc_cursor := 0          # custom right cursor over included + Done
 	var included: Array = []     # custom [{idx}] insertion order
 	var sched := {"conf": 1, "div": 1, "cgames": 1, "dgames": 1, "xgames": 1}
@@ -406,8 +406,9 @@ class SetupRun extends RefCounted:
 	var sound_device := 2        # mirrors Session for row gating
 	var sound_enabled := true
 
-	## selectable middle-column rows (Set, Team plus the five schedule settings)
-	const MID_COUNT := 7
+	## selectable middle-column rows (Set, Team, all teams plus the five schedule settings)
+	const MID_COUNT := 8
+	const MID_SCHEDULE := 3      # the first of the schedule's
 
 	## submenu rows
 	const SUB_COUNT := 3
@@ -525,8 +526,8 @@ class SetupRun extends RefCounted:
 					apply_set_option()
 			elif mid_cursor == 1 and not teams.is_empty():
 				sel_pos = (sel_pos + (1 if dir >= 0 else -1) + teams.size()) % teams.size()
-			elif mid_cursor >= 2:
-				LeagueSchedule.cycle_sched(sched, LeagueSchedule.SCHED_KEYS[mid_cursor - 2], dir)
+			elif mid_cursor >= MID_SCHEDULE:
+				LeagueSchedule.cycle_sched(sched, LeagueSchedule.SCHED_KEYS[mid_cursor - MID_SCHEDULE], dir)
 				after_sched_change()
 
 	## keep Divisions at least the conference count, then drop manual picks
@@ -591,6 +592,8 @@ class SetupRun extends RefCounted:
 		if mode == LeagueSetup.SETUP_CUSTOM and active_col == 1:
 			if mid_cursor == 1:
 				return _add_sel()
+			if mid_cursor == 2:
+				_add_all()
 			return ""
 		var rows := _right_count()
 		var c := _right_cursor()
@@ -728,8 +731,8 @@ class SetupRun extends RefCounted:
 			int(sched["cgames"]), int(sched["dgames"]), assign, int(sched.get("xgames", 1)))
 		if not bool(gen.get("ok", false)):
 			return "Cannot schedule these teams (%s)." % str(gen.get("error", "?"))
-		if (gen["fixtures"] as Array).size() > League.SEASON_GAMES:
-			return "Schedule too large for the season table (lower Division/Conference Games)."
+		if int(gen["games"]) > League.MAX_TEAM_GAMES:
+			return "Schedule too large: %d games for each team, and %d is the most. Choose fewer against each opponent." % [int(gen["games"]), League.MAX_TEAM_GAMES]
 		return ""
 
 	## the roster-set choice represented by the current Set row
@@ -800,11 +803,25 @@ class SetupRun extends RefCounted:
 
 	## add the middle selector team to the league (dup feedback, no dupes).
 	## Normal sets keep their team id as the destination; a mixed setup assigns
-	## the next free destination slot 0..25 and remembers the source set/slot.
+	## the next free destination slot and remembers the source set/slot.
 	func _add_sel() -> String:
-		if teams.is_empty():
-			return ""
-		var sel: Dictionary = teams[clampi(sel_pos, 0, teams.size() - 1)]
+		if not teams.is_empty():
+			_add(teams[clampi(sel_pos, 0, teams.size() - 1)])
+		return ""
+
+	const FULL := "The league already has 64 teams, the most there can be."   # League.MAX_TEAMS
+
+	## add every team of the chosen set that the league does not have yet
+	func _add_all() -> void:
+		var before := included.size()
+		for sel: Dictionary in teams:
+			_add(sel)
+			if notice == FULL:
+				return                          # (this one had no room)
+		notice = "" if included.size() > before else "All teams of %s are included." % set_name
+
+	## one team into the league; `notice` says why not
+	func _add(sel: Dictionary) -> void:
 		var src_idx := int(sel.get("src", sel["idx"]))
 		var source_aware := mixed or not set_options.is_empty()
 		var src_set := int(sel.get("set", selected_set_index()))
@@ -818,7 +835,7 @@ class SetupRun extends RefCounted:
 			for it in included:
 				if int(it.get("set", -1)) == src_set and int(it.get("src", -1)) == src_idx:
 					notice = "%s is already included." % str(sel.get("name", src_idx))
-					return ""
+					return
 		var dest := src_idx
 		if source_aware:
 			var used := {}
@@ -826,20 +843,20 @@ class SetupRun extends RefCounted:
 				used[int(it["idx"])] = true
 			if from_mixed_list:
 				dest = -1
-			if dest < 0 or dest > 25 or used.has(dest):
+			if dest < 0 or dest >= League.MAX_TEAMS or used.has(dest):
 				dest = -1
-				for d in 26:
+				for d in League.MAX_TEAMS:
 					if not used.has(d):
 						dest = d
 						break
 				if dest < 0:
-					notice = "The league already has 26 teams."
-					return ""
+					notice = FULL
+					return
 		else:
 			for it in included:
 				if int(it["idx"]) == dest:
 					notice = "%s is already included." % str(sel.get("name", dest))
-					return ""
+					return
 		var e := {"idx": dest}
 		if source_aware:
 			e["name"] = str(sel.get("name", dest))
@@ -850,7 +867,6 @@ class SetupRun extends RefCounted:
 		included.append(e)
 		clamp_playoff()
 		inc_cursor = _right_count() - 2   # land on the added row
-		return ""
 
 	## drop an included team (its user bytes and manual pick go with it: no
 	## orphaned users, no stale assignments)
@@ -881,7 +897,7 @@ class SetupRun extends RefCounted:
 
 	func recount() -> void:
 		var n := 0
-		for t in 26:
+		for t in League.pinfo_places(pinfo):
 			if LeagueSetup.team_user(pinfo, t) != "":
 				n += 1
 		count = n
@@ -925,7 +941,7 @@ class SetupRun extends RefCounted:
 		var team_name := ""
 		if not teams.is_empty():
 			team_name = str(teams[clampi(sel_pos, 0, teams.size() - 1)]["name"])
-		var out: Array = ["Set: " + set_name, "Team: " + team_name, "", "Schedule"]
+		var out: Array = ["Set: " + set_name, "Team: " + team_name, "Add all: %d teams" % teams.size(), "", "Schedule"]
 		for d in LeagueSchedule.sched_defs():
 			var dd := d as Dictionary
 			out.append("%s: %d" % [str(dd["label"]), int(sched.get(str(dd["key"]), 0))])
@@ -960,7 +976,7 @@ static func make_run(mode: int, teams: Array, opt_flags: int, line_auto: bool, c
 	r.set_name = set_name
 	r.mixed = mixed
 	r.teams = teams
-	r.pinfo = League.pinfo_create([])
+	r.pinfo = League.pinfo_create([], League.MAX_TEAMS if mode == SETUP_CUSTOM else League.PLACES)
 	r.count = 0
 	r.settings = default_state(opt_flags, line_auto, camera)
 	r.sched = LeagueSchedule.sched_default()

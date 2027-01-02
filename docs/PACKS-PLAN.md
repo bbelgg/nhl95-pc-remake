@@ -36,8 +36,8 @@ Three kinds. Every part is optional except `pack.json` and what the kind needs:
   versions it fits.
 - **Collection**: later, if several sets should travel in one file.
 
-The game builds the original's five database files from this when the pack is installed. This will be `format` 2. It
-waits until players make packs: our four hold the database files themselves (`format` 1), which stays readable.
+The game builds the original's five database files from this each time it reads the pack. This is `format` 2, built on 2027-01-01 for sets:
+[PACKS.md](PACKS.md#format-2) tells what it holds now, and wins where this plan says otherwise. Add-ons are built too, as [looks](PACKS.md#looks-for-teams-that-are-there). Not built yet: IDs of teams and players, `league.json`, free agents. Packs with finished databases (`format` 1) stay readable.
 
 ## IDs and versions
 
@@ -74,10 +74,9 @@ Before a pack is removed, the game lists the leagues and saves that use it.
 | | |
 |---|---|
 | In a set | 2 to 64. The file format has no limit; 64 is ours. |
-| In a league | 2 to 26, chosen from one or more sets. Fixed by the original's league file and many loops. |
+| In a league | 2 to 64, chosen from one or more sets (26 until 1 January 2027). |
 
-So a set of 32 can be complete, but one league takes 26 of its teams, as today. A league of 32 is a
-project of its own.
+So a set of 32 can be complete, and all of it can play in one league.
 
 A team has: ID, code (4 letters), city (20), short name (12), jerseys, logos, conference and division,
 and optionally team ratings, anthem, songs and announcer.
@@ -140,7 +139,7 @@ A team has a list of jerseys, not a fixed pair, so that a third one can come lat
 A file named by the team's ID: `TAP.png`, and `TAP-dark.png` for dark jerseys and the scoreboard if the plain one does
 not show there. Transparent PNG, at least 512 pixels. `teams.json` can name another file.
 
-Order: the pack's file, an add-on's file, for NHL 94-95 the logo of the original game, else no logo.
+Order: an add-on's file (the player installed it for that), the pack's file, for NHL 94-95 the logo of the original game, else no logo.
 
 Shown in HD on the chest, at centre ice, on the scoreboard and the goal card, and in the menus. The
 classic graphics have small ones, which the game can make from the real ones (done, [PACKS.md](PACKS.md#logos-in-the-classic-graphics)).
@@ -150,7 +149,7 @@ classic graphics have small ones, which the game can make from the real ones (do
 Since 2027-01-01 a pack can have faces by name and team ([PACKS.md](PACKS.md#files)); this is the later form. Without a pack a face belongs to a full name in small letters, in every set at once. In a pack it belongs to the player's ID:
 `faces/wayne-gretzky.png` (128x128, what is drawn on the head) and `wayne-gretzky-photo.png` (480x528, the goal card).
 
-- The game looks in the pack of the set first, then in add-ons for that set. A face is not
+- The game looks in add-ons for the set first, then in its pack. A face is not
   borrowed from another set unless the pack says so.
 - Skin, hair color and length, eyebrows and the shape of the face are in `faces.json`, as now.
 - They should also work without a photo. Today a man without a face always has the same skin and
@@ -165,7 +164,7 @@ Leagues already work with other teams, and a league copies everything it needs w
 | | Now | With `league.json` |
 |---|---|---|
 | Schedule | Made by the game for the chosen teams | The same, with the pack's suggestion filled in |
-| Length | 1 to 8 games against each opponent, by conference and division. At most 1092 games in all; a team's own list holds 84. | Suggested numbers |
+| Length | 1 to 8 games against each opponent, by conference and division. At most 164 games a team. | Suggested numbers |
 | Conferences and divisions | At most 2 and 8, split by the order of the teams | The real ones, by name |
 | Points | Win 2, tie 1, loss 0. No shootout. | Later: other points |
 | Play-offs | 2 to 16 teams, an even number, by the overall table. Best of 1, 3, 5 or 7, the same in every round. | Suggested numbers. Later: by division, a length for each round. |
@@ -215,8 +214,7 @@ Both players and the server need the same match data. A pick is a set number and
 
 1. Done: a checksum of the players goes with the pick. A set that the other player or the server
    does not have, or has with other players, stops the start, and the room says why.
-2. Later: the room sends the team itself, about 3 KB, so that the other player needs no pack. The lobby's size limit
-   for a pick (`mod_offer`) has to be checked first.
+2. Done: the team itself goes with the pick, about 1 KB, so that the other player needs no pack ([PACKS.md](PACKS.md#online)).
 
 It needs a new `GAME_VERSION`, with page and server pack together. Other players' logos and faces are not
 sent: that would show pictures that nobody has checked.
@@ -262,7 +260,7 @@ fixed on 31 December (tests: `tests/suites/RosterSetTests.gd`).
 2. Fill in teams and players, pick the jerseys, add logos and faces.
 3. Open it in the game, which lists the mistakes, and share the zip.
 
-A **pack maker web page** makes this easier later: drop in a photo, adjust the points of the eyes and
+A **league maker web page** makes this easier later: drop in a photo, adjust the points of the eyes and
 the mouth, choose the hair, download the zip. Photos stay on the maker's computer. The pack holds finished
 faces, so the game never has to find a face in a photo.
 
@@ -283,24 +281,22 @@ data is used by a separate permission (`PROVENANCE.md`). So:
 3. Install, update and remove packs on the desktop. The sample pack.
 4. Logos and faces as add-ons.
 5. Packs that players make: sets by ID everywhere, the template, the checks.
-6. The pack maker page, and packs in the browser.
+6. The league maker page, and packs in the browser.
 7. Later: real fixtures, play-offs by division, third jerseys, own sounds.
-8. Later: leagues of any size, see below.
+8. Leagues of up to 64 teams: built, [LEAGUE-SIZE-PLAN.md](LEAGUE-SIZE-PLAN.md). What is left is below.
 
 ### Leagues of any size (roadmap)
 
-Tried on 1 January 2027: every size from 2 to 26 teams gives all teams the same number of games, and a league of each of the six
-packs, from 2 teams to all of them (26 at most), is played to a champion. What does not work yet:
+Tried on 1 January 2027: every size from 2 to 33 teams, and 64, gives all teams the same number of games, and leagues of up to 64
+teams are played to a champion. What does not work yet:
 
 | | Now | What it takes |
 |---|---|---|
-| More than 26 teams, such as all 32 of NHL 26-27 | Refused | The league file has 26 places for teams (`PINFO`), and TEAMS.DB 28. Many loops and the calendar's pages count on it. Needs a file of our own beside the original's, and old leagues must still open. |
-| A long season with many teams | 1092 games in all, 84 a team: four games against each opponent fit up to 22 teams | The same file, and the numbers of play-off games, which begin after the season's |
 | Play-offs by conference or division, a length for each round | 2 to 16 teams by the overall table, one length for all | A bracket of our own. 32 teams would also need 16 from two conferences. |
 | Groups and a final, as in a world championship | Only one table | The same bracket |
 | The next season | The league ends with its champion | New rosters, ages and contracts: the largest part |
 
-The order that helps most: 32 teams, then play-offs by conference, then the rest.
+The order that helps most: play-offs by conference, then the rest.
 
 ## Open questions
 

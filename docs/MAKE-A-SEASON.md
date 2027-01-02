@@ -3,6 +3,9 @@
 How to make a [roster pack](PACKS.md) of a real NHL season, as NHL 86-87 and NHL 95-96 were made: real men, numbers, ratings, jerseys, logos and faces.
 For seasons from 1979-80 to 2011-12, and for [the one that is being played](#a-season-of-today); from 1998-99 on there are more clubs than the 26 that a league has room for. What went wrong on the way, and what helped, is in [SEASON-PACKS-LESSONS.md](SEASON-PACKS-LESSONS.md).
 
+**The short way is the [league maker](PACK-MAKER-PLAN.md#what-the-page-can-do-now)**: *Real NHL season* makes the pack from the same files, on any computer and without the game's source. Numbers, logos and faces are added there too.
+This page is the long way, with commands. It learns the ratings from your own copy of the game, looks for the photos itself and compares the statistics with a second source.
+
 You need the game from its source with your own game files ([README](../README.md)), Python 3, and a Mac for the faces. An AI assistant that works with files on your
 computer, such as Claude Code or Codex, can do most of the work: give it this page and the season. Look at its pictures yourself.
 

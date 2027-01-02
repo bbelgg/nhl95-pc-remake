@@ -142,7 +142,7 @@ A goalie without a good photo is left out and named, not replaced by a guess.
 
 Before step 1 the other work in this folder is committed, as it changes some of the same files.
 
-## In the pack maker
+## In the league maker
 
 On the page **Faces** of [PACK-MAKER-PLAN.md](PACK-MAKER-PLAN.md), a goalie has *Mask* beside his face: drop a photo in, drag the six points onto it, pick the colors, see
 him in game size. Or choose only a shape and two colors, without a photo. It uses the same steps as the tool, so it comes with that page's step 4.

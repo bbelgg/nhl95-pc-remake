@@ -46,6 +46,10 @@ func _initialize() -> void:
 	if FileAccess.file_exists(list):
 		book = JSON.parse_string(FileAccess.get_file_as_string(list))
 	var failed := false
+	if args.size() > 2 and not recipe.has(args[2]):
+		print("recipe.json has no ", args[2])
+		quit(1)
+		return
 	for called: String in recipe:
 		if args.size() > 2 and called != args[2]:
 			continue

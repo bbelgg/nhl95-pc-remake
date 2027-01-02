@@ -146,7 +146,7 @@ static func assemble_league(league_name: String, sources: Dictionary, humans: Ar
 ## the page around assemble_league: a notice while it works, then the league saved
 func _finish_league_creation(league_name: String, pinfo: PackedByteArray, sched_random: bool, use_org: bool, opt_flags: int, line_auto: bool, camera: int, goalie_envelope: int, shot_power: int, speed: int, is_custom: bool, included: Array, sched: Dictionary = {}, assign: Dictionary = {}, playoff_teams: int = -1, set_index: int = -1, source_map: Dictionary = {}, pass_speed: int = 0, over_glass_shots: int = 0, goalie_rebounds: int = 0) -> League:
 	var humans: Array = []
-	for t in 26:
+	for t in League.pinfo_places(pinfo):
 		if pinfo[0x20 + t * 0x1e + 0x17] == 1:
 			humans.append(t)
 	await _busy(["Creating the league."])
@@ -175,6 +175,14 @@ func saved(l: League) -> void:
 			return
 		l.save()
 
+## LEAGUE1, or the next number that no league has: a name to go on with, also from a pad
+static func free_name(word: String, ext: String) -> String:
+	var taken := League.list_leagues(ext)
+	var n := 1
+	while (word + str(n)) in taken and n < 99:
+		n += 1
+	return word + str(n)
+
 ## new_league_dialog (0x44dcf): the name, an old league of the name replaced at once, the schedule,
 ## the databases, the setup page; the league made with the settings of the session.
 ##
@@ -183,7 +191,7 @@ func saved(l: League) -> void:
 ## league; the new menu (the default) uses the Set choice and the League Setup page.
 func _new_league_dialog() -> League:
 	fe.sheet.page({"photo": PhotoBg.GEM_SETUP, "title": "New league"})
-	var name := (await fe.text_entry_dialog("Name of the new league", 8, 5)).to_upper()
+	var name := (await fe.text_entry_dialog("Name of the new league", 8, 5, true, free_name("LEAGUE", ".LP"))).to_upper()
 	if name == "" or fe.entry_key == 0x1b:
 		return null
 	if League.list_leagues().has(name):
@@ -297,7 +305,7 @@ func _setup_teams_for_set(set_index: int, use_org: bool) -> Array:
 		if str(t[1]) == "":
 			continue   # unused slot of a padded small generated set
 		# Original's last two slots are the all-star teams.  Generated sets use
-		# every club they contain (the league setup itself still caps at 26).
+		# every club they contain (League.MAX_TEAMS is the most).
 		if RosterSets.league_set_index(set_index) != RosterSets.ORIGINAL or int(t[0]) < 26:
 			out.append({"idx": int(t[0]), "name": str(t[1])})
 	return out
@@ -322,7 +330,7 @@ func run_league_setup(mode: int, teams: Array, opt_flags: int, line_auto: bool, 
 			if str(opt.get("name", "")) == set_name and bool(opt.get("mixed", false)) == mixed:
 				run.set_pos = i
 				break
-	run.pinfo = League.pinfo_create([])
+	run.pinfo = League.pinfo_create([], League.MAX_TEAMS if mode == LeagueSetup.SETUP_CUSTOM else League.PLACES)
 	run.count = 0
 	run.settings = LeagueSetup.default_state(opt_flags, line_auto, camera, goalie_envelope, shot_power, speed, pass_speed, 0, over_glass_shots, goalie_rebounds)
 	run.sound_device = Session.sound_device
@@ -425,7 +433,7 @@ func setup_page(run) -> Dictionary:
 		var middle := []
 		for s: String in run.middle_rows():
 			if s != "":
-				middle.append(split_row(s, "value") if s.contains(": ") else MenuSheet.row(s, "", "head", false))
+				middle.append(split_row(s, "go" if s.begins_with("Add all") else "value") if s.contains(": ") else MenuSheet.row(s, "", "head", false))
 		lists.append({"x": 648, "w": 540, "head": "Add teams", "rows": middle, "sel": at[1]})
 	var last := lists.size()
 	var x := 1196 if custom else 960
@@ -458,15 +466,15 @@ static func split_row(s: String, kind: String, enabled := true) -> Dictionary:
 	var label: String = LeagueHub._about_setting(s.left(at))[0]
 	return MenuSheet.row(label.left(1) + label.substr(1).to_lower(), s.substr(at + 2), kind, enabled)
 
-## the chosen row of the open list as the page counts them (the middle list has a heading after its
-## second row)
+## the chosen row of the open list as the page counts them (the middle list has a heading before the
+## schedule)
 func _setup_cursor(run) -> int:
 	if run.active_col == 0:
 		return run.set_cursor
 	if run.in_submenu():
 		return run.sub_cursor
 	if run.mode == LeagueSetup.SETUP_CUSTOM and run.active_col == 1:
-		return run.mid_cursor + (1 if run.mid_cursor > 1 else 0)
+		return run.mid_cursor + (1 if run.mid_cursor >= run.MID_SCHEDULE else 0)
 	return run._right_cursor()
 
 ## the row under the mouse chosen
@@ -479,7 +487,7 @@ func _setup_point(run, hit: Array) -> void:
 	if list == 0:
 		run.set_cursor = row
 	elif run.mode == LeagueSetup.SETUP_CUSTOM and list == 1:
-		run.mid_cursor = row - (1 if row > 2 else 0)
+		run.mid_cursor = row - (1 if row > run.MID_SCHEDULE else 0)
 	elif run.in_submenu():
 		run.sub_cursor = row
 	else:
@@ -495,7 +503,11 @@ func setup_hints(run) -> Array:
 	elif run.mode == LeagueSetup.SETUP_ORIGINAL:
 		out.append_array([["confirm", "Who plays it"], ["special", "To the computer"]])
 	elif run.active_col == 1:
-		out.append_array([["change", "Change"], ["confirm", "Add the team"], ["extra", "Schedule"]])
+		if run.mid_cursor != 2:
+			out.append(["change", "Change"])
+		if run.mid_cursor in [1, 2]:
+			out.append(["confirm", "Add the team" if run.mid_cursor == 1 else "Add all teams"])
+		out.append(["extra", "Schedule"])
 	else:
 		out.append_array([["confirm", "Open"], ["special", "To the computer"], ["extra", "Remove"]])
 	return out + [["start", "Create"], ["escape", "Cancel"]]
@@ -609,13 +621,14 @@ func team_info_screen(mode: int, title: String, pinfo: PackedByteArray) -> Varia
 
 ## the team whose player controls the league (+0x19): he cannot leave it
 static func league_leader(pinfo: PackedByteArray) -> Array:
-	return range(26).filter(func(t): return pinfo[0x20 + t * 0x1e + 0x17] == 1 and pinfo[0x20 + t * 0x1e + 0x19] != 0)
+	return range(League.pinfo_places(pinfo)).filter(func(t): return pinfo[0x20 + t * 0x1e + 0x17] == 1 and pinfo[0x20 + t * 0x1e + 0x19] != 0)
 
 ## one of the teams played by people, in the order of the standings; `closed` ones are shown but
 ## not to be chosen. The only one is taken at once unless `at_once` is off. -1 for Esc
 func _pick_player(title: String, pinfo: PackedByteArray, closed: Array = [], at_once := true) -> int:
-	var teams := Array(grid_by_standings((Session.league as League).file("TEAMS"))).filter(
-		func(t): return t != 99 and LeagueSetup.team_user(pinfo, t) != "")
+	var l: League = Session.league
+	var order: Array = l.custom_standings().map(func(e): return e["team"]) if l.has_custom_schedule() else Array(grid_by_standings(l.file("TEAMS")))
+	var teams := order.filter(func(t): return t != 99 and LeagueSetup.team_user(pinfo, t) != "")
 	if at_once and closed.is_empty() and teams.size() == 1:
 		return teams[0]
 	var rows := teams.map(func(t): return MenuSheet.row(team_full_name(t), LeagueSetup.team_user(pinfo, t), "go", not t in closed))
@@ -715,7 +728,7 @@ func _ask_player(pinfo: PackedByteArray, t: int, team: String) -> Array:
 ## <name> to a floppy disk?", Yes making it 2 (the team plays on another computer, its databases
 ## carried on a disk). The disk exchange of the original is not ported: the team stays here (1).
 func _team_info_confirm(work: PackedByteArray, old: PackedByteArray, mode: int) -> void:
-	for t in 26:
+	for t in League.pinfo_places(work):
 		var e := 0x20 + t * 0x1e
 		var fresh := (mode & 1 and work[e + 0x17] == 1 and work[e + 0x18] == 2) \
 			or (mode & 2 and work[e + 0x17] == 1 and old[e + 0x17] == 0)
@@ -755,7 +768,7 @@ func _ask_password(prompt: String, right: String) -> bool:
 ## may be blank (_ask_player has why it is seen and asked once), kept scrambled with his team (+0x15); PINFO.DB +2 the
 ## controlling team, +4, +6 and +0x13 cleared. False when Esc left it (nothing was stored).
 func league_control_dialog(pinfo: PackedByteArray, count: int) -> bool:
-	var teams := range(26).filter(func(t): return pinfo[0x20 + t * 0x1e + 0x17] == 1)
+	var teams := range(League.pinfo_places(pinfo)).filter(func(t): return pinfo[0x20 + t * 0x1e + 0x17] == 1)
 	if teams.is_empty():
 		return true
 	var names := teams.map(func(t): return Database.cstring(pinfo, 0x20 + t * 0x1e, 11))
@@ -975,7 +988,7 @@ func _play(l: League, team: int, index: int) -> void:
 	Session.home_team = rec[2]
 	Session.away_team = rec[3]
 	Session.game_number = index
-	if index < League.SEASON_GAMES:
+	if index < l.season_games():
 		Session.option_flags |= 0x200
 	else:
 		Session.option_flags &= ~0x200
@@ -1012,7 +1025,7 @@ static func saved_index(l: League) -> int:
 	var path := l.dir.path_join("GAME.SAV")
 	var data := SaveGame.read(path) if FileAccess.file_exists(path) else {}
 	var index: int = data.get("index", -1)
-	if index < 0 or index >= League.ALL_GAMES or not SaveGame.problem(data).is_empty():
+	if index < 0 or index >= l.all_games() or not SaveGame.problem(data).is_empty():
 		return -1
 	if League.played(l.game(index)):
 		DirAccess.remove_absolute(path)
@@ -1047,7 +1060,7 @@ func _continue_saved(l: League, team := -1) -> bool:
 func _continue(l: League, team: int) -> bool:
 	var index := saved_index(l)
 	var data := SaveGame.read(l.dir.path_join("GAME.SAV"))
-	if index >= League.SEASON_GAMES:
+	if index >= l.season_games():
 		# (saved before 2026-12-31 a playoff game of a custom league had the season's rule for ties)
 		data["settings"].encode_u32(0x59, data["settings"].decode_u32(0x59) & ~0x200)
 		data["sim"]["settings2"] = int(data["sim"].get("settings2", 0x79)) & ~2
@@ -1518,7 +1531,7 @@ func stanley_cup_tree_screen() -> int:
 
 func _new_series() -> League:
 	fe.sheet.page({"photo": PhotoBg.GEM_SETUP, "title": "New playoffs"})
-	var name := (await fe.text_entry_dialog("Name of the new playoffs", 8, 5)).to_upper()
+	var name := (await fe.text_entry_dialog("Name of the new playoffs", 8, 5, true, free_name("CUP", ".PO"))).to_upper()
 	if fe.entry_key == 0x1b or name == "":
 		return null
 	if League.list_leagues(".PO").has(name):
@@ -1583,8 +1596,9 @@ func series_page(name: String, teams: Array, pick: Array, sel: int) -> Dictionar
 func tell_missing_packs(l: League) -> void:
 	var names := RosterSets.missing_packs(l)
 	if not names.is_empty():
-		await fe.message_dialog(["Not installed: the roster pack %s." % " and ".join(names),
-			"You can play on, but its teams are grey and have no logos."])
+		await fe.message_dialog(["Not installed: the roster pack %s." % names[0] if names.size() == 1 else "These roster packs are not installed:"]
+			+ (Array(names) if names.size() > 1 else [])
+			+ ["You can play on, but %s teams are grey and have no logos." % ("its" if names.size() == 1 else "their")])
 
 func open_series(l: League) -> void:
 	Session.league = l

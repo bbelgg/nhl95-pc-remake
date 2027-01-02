@@ -106,6 +106,8 @@ static func config(choice: Dictionary) -> Dictionary:
 	var out := {}
 	for k in DEFAULTS:
 		var v = choice.get(k, DEFAULTS[k])
+		if k in ["set_home", "set_away"]:
+			v = _room_set(choice, k.trim_prefix("set_"))
 		if k in PERSONAL or not (v is int or v is float or v is bool) \
 				or not absf(float(v)) < 2147483648.0:      # (NAN too)
 			v = DEFAULTS[k]                 # it came over the network: anything may be in it
@@ -199,7 +201,11 @@ static func side_pick(k: int, cfg: Dictionary, choice: Dictionary, seat: Diction
 			p["jersey"] = own_jersey(k)
 		return plain if p.is_empty() else p
 	if k == 1:
-		var c := pick_from(choice.get("cpu"), dbs)
+		var own = choice.get("cpu")
+		if own is Dictionary and _as_said(own.get("set"), choice.get("set_away")):       # the room says which version, and its team
+			own = own.duplicate()
+			own.merge({"pack": _of_side(choice, "packs", "away"), "roster": _of_side(choice, "rosters", "away")}, true)
+		var c := pick_from(own, dbs)
 		if same_team(c, plain):
 			c["jersey"] = plain["jersey"]
 			return c
@@ -211,11 +217,18 @@ static func side_pick(k: int, cfg: Dictionary, choice: Dictionary, seat: Diction
 static func missing_team(k: int, cfg: Dictionary, seat: Dictionary, dbs: Dictionary) -> bool:
 	var offer = seat.get("mod_offer")
 	var p = offer.get("nhl95") if offer is Dictionary else null
-	if p is Dictionary and _index(p.get("set"), 1 << 31) >= 0 and _index(p.get("team"), 1 << 31) >= 0:
+	if p is Dictionary and _index(_set_of(p.get("set"), p.get("team"), p.get("pack"), p.get("roster")), 1 << 31) >= 0 and _index(p.get("team"), 1 << 31) >= 0:
 		return pick_from(p, dbs).is_empty()
 	var db := set_database(cfg["set_" + SIDES[k]], dbs)
 	return db == null or cfg[SIDES[k]] < 0 or cfg[SIDES[k]] >= db.team_count() \
 		or not _same_pack(cfg["set_" + SIDES[k]], cfg.get("packs", {}).get(SIDES[k]))
+
+## The ID of the pack that a side needs and this machine does not have, "" when it has it or the ID is not known
+static func missing_pack(k: int, choice: Dictionary, seat: Dictionary) -> String:
+	var offer = seat.get("mod_offer")
+	var p = offer.get("nhl95") if offer is Dictionary else null
+	var id = p.get("set") if p is Dictionary else choice.get("set_" + SIDES[k])
+	return id if id is String and RosterSets.from_wire(id) is int and RosterSets.from_wire(id) == RosterSets.MISSING else ""
 
 ## Two machines with other versions of a roster pack would play two different matches: what goes out over
 ## the network says which one it means (with_packs, pick_with_pack), and one that does not fit counts as
@@ -223,26 +236,94 @@ static func missing_team(k: int, cfg: Dictionary, seat: Dictionary, dbs: Diction
 static func _same_pack(set_index: int, digest) -> bool:
 	return digest == null or (digest is String and digest == RosterPacks.digest(set_index))
 
-## a pick for the network, with the version of its roster pack
+## The roster set on this machine that somebody else's words mean: the set, the version of its pack and the
+## team itself as text (GuestTeam), which makes a set of its own where this machine does not have just that team
+static func _set_of(set_said, team, digest, roster) -> Variant:
+	var here = RosterSets.from_wire(set_said)
+	if (here is int or here is float) and here >= GuestTeam.FIRST:
+		return RosterSets.MISSING          # a number of one computer's own
+	var t := _index(team, RosterPacks.MOST_TEAMS)
+	if not roster is String or not digest is String or t < 0:
+		return here
+	var s := _index(here, RosterSets.MISSING)
+	if s >= 0 and RosterPacks.digest(s) == digest and GuestTeam.wrap(s, t) == roster:
+		return s
+	var guest := GuestTeam.take(roster, set_said, digest, t)
+	return guest if guest >= 0 else here
+
+## the same for a side of a room's choices
+static func _room_set(choice: Dictionary, side: String) -> Variant:
+	return _set_of(choice.get("set_" + side), choice.get(side), _of_side(choice, "packs", side), _of_side(choice, "rosters", side))
+
+static func _of_side(choice: Dictionary, what: String, side: String) -> Variant:
+	var both = choice.get(what)
+	return both.get(side) if both is Dictionary else null
+
+static func _as_said(a, b) -> bool:
+	return (a is String) == (b is String) and a == b
+
+## The lobby drops a pick over 2048 letters and choices over 4096 whole: a longer one goes without the team
+const PICK_MAX := 2000
+const CHOICE_MAX := 3900
+
+## a pick for the network, with the version of its roster pack and the team itself
 static func pick_with_pack(pick: Dictionary) -> Dictionary:
 	var out := pick.duplicate()
 	var digest := RosterPacks.digest(int(pick.get("set", RosterSets.ORIGINAL)))
 	if digest != "":
 		out["pack"] = digest
+		out["set"] = RosterSets.to_wire(int(pick["set"]))
+		var roster := GuestTeam.wrap(int(pick["set"]), int(pick.get("team", -1)))
+		if roster != "":
+			out["roster"] = roster
+			if JSON.stringify({"nhl95": out}).length() > PICK_MAX:
+				out.erase("roster")
 	return out
 
-## the choices of a room for the network, with the versions of the roster packs of its two teams
+## the choices of a room for the network, with the versions of the roster packs of its two teams and the teams
+## themselves. What a room says already stays as it was said (put_team)
 static func with_packs(choice: Dictionary) -> Dictionary:
 	var out := choice.duplicate()
 	var packs := {}
+	var rosters := {}
 	for side: String in SIDES:
-		var s = choice.get("set_" + side)
+		if _of_side(choice, "packs", side) != null:
+			packs[side] = choice.packs[side]
+			if _of_side(choice, "rosters", side) != null:
+				rosters[side] = choice.rosters[side]
+			continue
+		var s = RosterSets.from_wire(choice.get("set_" + side))
+		if choice.get("set_" + side) is String and s == RosterSets.MISSING:       # not here: as the other player said it
+			continue
 		var digest := RosterPacks.digest(int(s)) if s is int or s is float else ""
 		if digest != "":
 			packs[side] = digest
+			out["set_" + side] = RosterSets.to_wire(int(s))
+			var roster := GuestTeam.wrap(int(s), int(choice.get(side, -1)))
+			if roster != "":
+				rosters[side] = roster
+	if out.get("cpu") is Dictionary and out.cpu.get("set") is int:
+		out["cpu"] = out.cpu.merged({"set": RosterSets.to_wire(out.cpu.set)}, true)
 	out.erase("packs")
+	out.erase("rosters")
 	if not packs.is_empty():
 		out["packs"] = packs
+	if not rosters.is_empty():
+		out["rosters"] = rosters
+		if JSON.stringify(out).length() > CHOICE_MAX:
+			out.erase("rosters")
+	return out
+
+## another team for a side of a room's choices
+static func put_team(choice: Dictionary, k: int, pick: Dictionary) -> Dictionary:
+	var out := choice.duplicate(true)
+	var side: String = SIDES[k]
+	out["set_" + side] = pick["set"]
+	out[side] = pick["team"]
+	out["jersey_" + side] = pick["jersey"]
+	for what in ["packs", "rosters"]:
+		if out.get(what) is Dictionary:
+			out[what].erase(side)
 	return out
 
 ## the jersey a side wears when nobody chose another (a pick leaves it out)
@@ -267,7 +348,7 @@ static func pick_of(seat: Dictionary, dbs: Dictionary = {}) -> Dictionary:
 static func pick_from(p, dbs: Dictionary = {}) -> Dictionary:
 	if not p is Dictionary:
 		return {}
-	var s := _index(p.get("set"), 256)
+	var s := _index(_set_of(p.get("set"), p.get("team"), p.get("pack"), p.get("roster")), 1 << 31)
 	if s < 0 or not _same_pack(s, p.get("pack")):
 		return {}
 	var db := set_database(s, dbs)
@@ -378,11 +459,11 @@ static func set_database(set_index: int, dbs: Dictionary) -> Database:
 		dbs[set_index] = room_database(set_index)
 	return dbs[set_index]
 
-## a roster set's database from the files every machine has: for the Original set the installed ones,
-## never this player's edited copies in user://data (which RosterSets.exhibition_database prefers)
+## a roster set's database from the files every machine has: the installed ones and the pack's, never this
+## player's changes to them in user://data (which RosterSets.exhibition_database prefers)
 static func room_database(set_index: int) -> Database:
 	if set_index != RosterSets.ORIGINAL:
-		return RosterSets.exhibition_database(set_index)
+		return RosterSets.pack_database(set_index)
 	var gf := RosterSets._game_files()
 	if gf == null:
 		return null

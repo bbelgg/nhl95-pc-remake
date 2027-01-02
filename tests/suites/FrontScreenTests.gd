@@ -1766,7 +1766,7 @@ func online_room_tests() -> void:
 	var bob := OnlineScreen.new("", "Bob", {"home": 5, "away": 3, "set_home": 0, "set_away": 4, "period_length": 1200}, lb)
 	lb.hear({"op": "joined", "lobby_id": "room", "local_slot": 1, "match_caps": {"nhl95": caps}})
 	bob.poll()
-	if lb.sent.size() != 1 or lb.sent[0].mod_offer.nhl95 != {"set": 4, "team": 3, "pack": RosterPacks.digest(4)}:
+	if lb.sent.size() != 1 or lb.sent[0].mod_offer.nhl95 != {"set": 4, "team": 3, "pack": RosterPacks.digest(4), "roster": GuestTeam.wrap(4, 3)}:
 		fail("online room: the joiner sent %s" % str(lb.sent))
 		return
 	lb.update(caps, [["ann", "Ann", {"set": 3, "team": 31}], ["bob", "Bob", {"set": 4, "team": 2}]])
@@ -1790,6 +1790,12 @@ func online_room_tests() -> void:
 	if not _online_has(ann, "missing set", ["Away: Bob - ready - A team your game does not have", "Your game does not have the roster set"],
 			["* Start the match"]):
 		return
+	# one whose team came with the pick: shown by its name, and played
+	lc.update(caps, [["ann", "Ann", {"set": 3, "team": 31}], ["bob", "Bob", {"set": "harbor_league", "team": 3, "pack": "0123456789abcdef", "roster": GuestTeam.wrap(4, 3)}, true]])
+	if not _online_has(ann, "a team that came with the pick", ["Away: Bob - ready - %s (%s)" % [name_of.call(4, 3), RosterSets.roster_set_name(4)], "* Start the match"],
+			["does not have"]):
+		return
+	GuestTeam.forget()
 	# the longest room fits above the keys, with the longest names and values
 	lc.update(caps, [["ann", "Ann"]])
 	ann.link_base = "https://x/"             # the most rows: a creator alone, in a browser

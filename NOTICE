@@ -49,6 +49,11 @@ Excluded material — not licensed here, not redistributed:
   copyright (c) 2017-present Godot Engine contributors, under the same MIT terms
   as the engine (export_templates/custom/GODOT-LICENSE.txt).
 
+* The face finder of the league maker is MediaPipe Tasks Vision 1.5.0 with its
+  face_landmarker model, copyright The MediaPipe Authors, Apache License 2.0.
+  It is not in this repository: tools/get-face-finder.sh fetches it. Builds
+  that have it carry its LICENSE and NOTICE beside it (maker/finder/).
+
 Covered by the MIT grant:
 
 * The art of the HD graphics in hd/, within the limits stated in PROVENANCE.md.

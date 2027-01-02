@@ -3,8 +3,11 @@
 #
 #   tools/faces.sh add "First Last" photo.png [--skin '#e8b793'] [--hair '#3a2414'] 
 #       [--beard none|stubble|moustache|goatee|full] [--length short|neck|long]   (his hair below the helmet)
+#       [--helmet yes|no]   (whether he wears a helmet or a cap in the photo, which is then not painted on his
+#       forehead. Without it that is found out)
+#       [--card]   (the photo is for the goal card only: on the ice he gets a painted face in his own colors)
 #   tools/faces.sh all <photo folder> <list>      (every man of a list, such as private/faces/1994-95.txt:
-#       First Last|photo.png|hair color|length|beard, a line for each)
+#       First Last|photo.png|hair color|length|beard, a line for each, and |yes or |no after it for --helmet)
 #   tools/faces.sh remove "First Last"
 #   tools/faces.sh list
 #   tools/faces.sh names                          (every player in the rosters, as add and all want him written)
@@ -40,14 +43,15 @@ set -- "${words[@]}"
 if (( ! $#pack )); then
 	mkdir -p private/faces
 	touch private/faces/.gdignore      # Godot must not import them: they would be packed into every build
-elif [[ -d private/packs/$pack[2] ]]; then
-	mkdir -p "private/packs/$pack[2]/faces"
-	touch "private/packs/$pack[2]/faces/.gdignore"
+elif [[ -d private/packs/$pack[2] || $pack[2] == $PWD/private/packs/* ]]; then
+	folder=private/packs/${pack[2]#$PWD/private/packs/}
+	mkdir -p "$folder/faces"
+	touch "$folder/faces/.gdignore"
 fi
 if [[ $1 == all ]]; then
-	while IFS='|' read -r name photo hair length beard; do
+	while IFS='|' read -r name photo hair length beard helmet; do
 		[[ -z $name || $name == \#* ]] && continue
-		"$tool" add "$name" "$2/$photo" --hair "$hair" --length "$length" --beard "$beard" $pack </dev/null || print -u2 "Left out: $name"
+		"$tool" add "$name" "$2/$photo" --hair "$hair" --length "$length" --beard "$beard" ${helmet:+--helmet $helmet} $pack </dev/null || print -u2 "Left out: $name"
 	done < "$3"
 	exit
 fi

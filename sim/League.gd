@@ -24,9 +24,17 @@ const FILES := ["KEY", "CAREER", "ATT", "CARTEAMS", "TEAMS", "SEASON", "SCHEDULE
 const SEASON_GAMES := 0x444          # 1092 regular season games
 const ALL_GAMES := 0x4ad             # + 15 series x 7 play-off games
 const PLAYOFF_OFFSET := 0x199a       # 2 + 0x444 * 6
+const MOST_OVERTIME := 1000         # minutes of a simulated play-off game, far more than it takes when anybody can score
 const TEAM := 0x2e8
 const KEY := 0x34
-const PINFO_SIZE := 0x32c
+const PINFO_SIZE := 0x32c            # of 26 teams
+const PINFO_TEAM := 0x1e             # a team's part of it, from 0x20 on
+
+## The original has room for 26 teams and 1092 games. A Custom league has room for as many as it takes, its
+## files longer by that much (places, season_games); with no more than the original's they are the original's.
+const PLACES := 26
+const MAX_TEAMS := 64                # as in a roster pack
+const MAX_TEAM_GAMES := 164          # of a team in a season (its games played are one byte)
 
 const DIVISION_TEAMS := 0xc83c3      # unk_c83c3: 4 divisions x 7 teams (99 = none)
 const TEAM_DIVISION := 0xc83df       # unk_c83df: team -> division
@@ -146,10 +154,37 @@ func custom_teams() -> Array:
 		return out
 	for i in b[0]:
 		var t := int(b[1 + i])
-		if t < 0 or t > 25 or out.has(t):
+		if t < 0 or t >= MAX_TEAMS or out.has(t):
 			return []
 		out.append(t)
 	return out
+
+## how many places for teams the league has: up to its last team, and never fewer than the original's 26
+func places() -> int:
+	if is_custom_league() and files.has("CUSTOM"):
+		var b: PackedByteArray = files["CUSTOM"]
+		if not b.is_empty() and b[0] > 0 and b[0] < b.size() and b[b[0]] < MAX_TEAMS:
+			return maxi(PLACES, b[b[0]] + 1)       # (they are in order)
+	return PLACES
+
+## the first play-off game's number: after the 1092 games of the original, or after the season's own when
+## they are more
+func season_games() -> int:
+	if is_custom_league() and files.has("CUSTOM"):
+		var b: PackedByteArray = files["CUSTOM"]
+		var n := b[0] if not b.is_empty() else 0
+		if b.size() >= 1 + n + 6:
+			return maxi(SEASON_GAMES, b.decode_u16(5 + n))
+	return SEASON_GAMES
+
+## the number after the last play-off game's
+func all_games() -> int:
+	return season_games() + PLAYOFF_GAME_SLOTS
+
+## a game's number as the original counts: the play-offs from 1092 on
+func original_number(index: int) -> int:
+	var first := season_games()
+	return SEASON_GAMES + index - first if index >= first else mini(index, SEASON_GAMES - 1)
 
 ## the Custom schedule configuration from the sidecar trailer ([conf, div,
 ## cgames, dgames, then cross-conference games on v4 sidecars]); sched_default
@@ -330,20 +365,19 @@ static func playoff_seed_pairs(ranked: Array) -> Array:
 ## (sorted teams + config + fixture count + explicit per-team conf/div) and
 ## the fixture records ([month, day, home, away, 0xff, 0xff]) with synthetic
 ## dates from slot order (October on, normalized), the rest of SCHEDULE.DB
-## cleared. The per-team +0x11c lists keep the first 84 fixture offsets each
-## (the legacy table width, write-only like the original; longer custom
-## seasons live in the records and the hub). At most SEASON_GAMES fixtures
-## persist (the schedule table is an engine fixed size; 26 teams then play
-## at most 84 each, exactly the legacy list width). games_played starts at
-## 0. Deterministic for the same inputs; false when the configuration
-## cannot schedule or persist (nothing is written then).
+## cleared. A season of more games than the original's table makes the file
+## longer, and the play-offs begin after it (season_games). The per-team
+## +0x11c lists keep the first 84 fixture offsets each (the original's table
+## width; write-only, the records and the hub go by the schedule).
+## games_played starts at 0. Deterministic for the same inputs; false when the
+## configuration cannot schedule or persist (nothing is written then).
 func build_custom_schedule(teams: Array, conf: int, div: int, cgames: int, dgames: int, assign: Dictionary = {}, xgames: int = 1, playoff_teams: int = -1) -> bool:
-	# The persisted league and PINFO have exactly 26 team slots. Reject an
-	# out-of-range selection explicitly instead of writing fixtures that
-	# custom_teams() will later reject (the old schedule page/next mismatch).
+	# Reject a team that the league has no record of explicitly instead of
+	# writing fixtures that custom_teams() will later reject (the old schedule
+	# page/next mismatch).
 	var seen := {}
 	for t in teams:
-		if int(t) < 0 or int(t) > 25 or seen.has(int(t)):
+		if int(t) < 0 or int(t) >= MAX_TEAMS or seen.has(int(t)) or (int(t) + 1) * TEAM > file("TEAMS").size():
 			return false
 		seen[int(t)] = true
 	var gen := LeagueSchedule.generate_schedule(teams, conf, div, cgames, dgames, assign, xgames)
@@ -352,7 +386,7 @@ func build_custom_schedule(teams: Array, conf: int, div: int, cgames: int, dgame
 	var order := teams.duplicate()
 	order.sort()
 	var fx: Array = gen["fixtures"]
-	if fx.size() > SEASON_GAMES:
+	if int(gen["games"]) > MAX_TEAM_GAMES:
 		return false
 	var used: Dictionary = gen["assignment"]
 	var body := PackedByteArray()
@@ -372,7 +406,10 @@ func build_custom_schedule(teams: Array, conf: int, div: int, cgames: int, dgame
 	var pt := playoff_teams if playoff_teams >= 2 else default_playoff_teams(order.size())
 	body.append(clamp_playoff_count(pt, order.size()))
 	files["CUSTOM"] = body
-	for i in ALL_GAMES:
+	var all := maxi(SEASON_GAMES, fx.size()) + PLAYOFF_GAME_SLOTS
+	if files["SCHEDULE"].size() < 2 + all * 6:
+		files["SCHEDULE"].resize(2 + all * 6)
+	for i in all:
 		set_game(i, PackedByteArray([0xff, 0xff, 0xff, 0xff, 0xff, 0xff]))
 	for i in fx.size():
 		var f: Dictionary = fx[i]
@@ -380,7 +417,8 @@ func build_custom_schedule(teams: Array, conf: int, div: int, cgames: int, dgame
 		set_game(i, PackedByteArray([dt.x, dt.y, int(f["home"]), int(f["away"]), 0xff, 0xff]))
 	var tbl: PackedByteArray = files["TEAMS"]
 	var counts := {}
-	for t in 26:
+	var room := maxi(PLACES, int(order[-1]) + 1)
+	for t in room:
 		counts[t] = 0
 		for k in 84:
 			tbl.encode_s32(t * TEAM + 0x11c + k * 4, -1)
@@ -388,7 +426,7 @@ func build_custom_schedule(teams: Array, conf: int, div: int, cgames: int, dgame
 		var rec := game(i)
 		for k in [2, 3]:
 			var t: int = rec[k]
-			if t >= 0 and t < 26 and int(counts[t]) < 84:
+			if t >= 0 and t < room and int(counts[t]) < 84:
 				tbl.encode_s32(t * TEAM + 0x11c + int(counts[t]) * 4, i * 6 + 2)
 				counts[t] += 1
 	# a fresh custom season owns its statistics: clear the included teams'
@@ -445,9 +483,12 @@ static func assemble_league(league_name: String, sources: Dictionary, humans: Ar
 	settings.append(clampi(speed, 0, 2))
 	settings.append(clampi(pass_speed, 0, 1))
 	var l := League.create(league_name, sources, humans, sched_random, settings)
-	for t in 26:
-		for k in 0x1e:
-			l.pinfo[0x20 + t * 0x1e + k] = pinfo[0x20 + t * 0x1e + k]
+	# (the setup has room for every team there can be: the league keeps as much as it needs)
+	var room: int = maxi(PLACES, int(included.max()) + 1) if is_custom and not included.is_empty() else PLACES
+	l.pinfo.resize(0x20 + room * PINFO_TEAM)
+	for t in mini(room, pinfo_places(pinfo)):
+		for k in PINFO_TEAM:
+			l.pinfo[0x20 + t * PINFO_TEAM + k] = pinfo[0x20 + t * PINFO_TEAM + k]
 	l.pinfo.encode_u16(0, humans.size())
 	l.pinfo.encode_u16(2, pinfo.decode_u16(2))
 	for k in 11:
@@ -583,11 +624,14 @@ static func open(league_name: String, ext := ".LP") -> League:
 		l.files["TSET"] = FileAccess.get_file_as_bytes(l.dir.path_join("TSET.DB"))
 	if FileAccess.file_exists(l.dir.path_join("RSET.DB")):
 		l.files["RSET"] = FileAccess.get_file_as_bytes(l.dir.path_join("RSET.DB"))
+		if FileAccess.file_exists(l.dir.path_join("SETS.DB")):
+			l.files["RSET"] = RosterSets.renumber(l.files["RSET"], FileAccess.get_file_as_bytes(l.dir.path_join("SETS.DB")))
+			l._note_sets()
 	l.pinfo = FileAccess.get_file_as_bytes(l.dir.path_join("PINFO.DB"))
 	l.game_set = FileAccess.get_file_as_bytes(l.dir.path_join("GAME.SET"))
 	_heal_game_block(l)
-	if l.pinfo.size() < PINFO_SIZE or l.file("SCHEDULE").size() < PLAYOFF_OFFSET + 0x276 \
-			or l.file("TEAMS").size() < 26 * TEAM or not l._records_whole():
+	if l.pinfo.size() < 0x20 + l.places() * PINFO_TEAM or l.file("SCHEDULE").size() < 2 + l.all_games() * 6 \
+			or l.file("TEAMS").size() < l.places() * TEAM or not l._records_whole():
 		return null
 	l._space_goalies()
 	l._repair_goals()
@@ -599,7 +643,7 @@ static func open(league_name: String, ext := ".LP") -> League:
 		l.option_flags = (l.option_flags & ~0x8000) | 0x7000
 		if l.game_set.size() >= 0x5d:
 			l.game_set.encode_u32(0x59, l.option_flags)
-	l.season_over = l.games_played() >= ALL_GAMES
+	l.season_over = l.games_played() >= l.all_games()
 	if l.is_custom_league() and l.has_custom_schedule():
 		l.season_over = l.custom_season_over()
 	return l
@@ -609,7 +653,7 @@ static func open(league_name: String, ext := ".LP") -> League:
 func _records_whole() -> bool:
 	const FIELDS := {"ATT": [0x24, 0x10], "CAREER": [0x28, 0x28], "SEASON": [0x2c, RosterSets.RI.SEASON_RECORD]}
 	var key := file("KEY")
-	for t in 26:
+	for t in places():
 		for r in 28:
 			var k := key_of(t, r)
 			if k < 0:
@@ -652,7 +696,7 @@ func _repair_goals() -> void:
 	var sums := {}
 	for i in custom_game_count():
 		var r := game(i)
-		if not played(r) or r[2] > 25 or r[3] > 25:
+		if not played(r) or r[2] >= MAX_TEAMS or r[3] >= MAX_TEAMS:
 			continue
 		for side in 2:
 			var s: Array = sums.get_or_add(int(r[2 + side]), [0, 0, 0])
@@ -686,7 +730,7 @@ static func _heal_game_block(l: League) -> void:
 	var seen := {}
 	for i in n:
 		var t := int(b[1 + i])
-		if t < 0 or t > 25 or seen.has(t):
+		if t < 0 or t >= MAX_TEAMS or seen.has(t):
 			return
 		seen[t] = true
 	while l.game_set.size() < 0x75:
@@ -721,6 +765,7 @@ static func create(league_name: String, sources: Dictionary, humans: Array, rand
 		l.files[n] = (sources.get(n, PackedByteArray()) as PackedByteArray).duplicate()
 	if sources.has("RSET"):
 		l.files["RSET"] = (sources["RSET"] as PackedByteArray).duplicate()
+		l._note_sets()
 	l.pinfo = pinfo_create(humans)
 	l.game_set = settings.duplicate()
 	if l.game_set.size() >= 0x5d:
@@ -729,20 +774,31 @@ static func create(league_name: String, sources: Dictionary, humans: Array, rand
 	l.build_schedule(random_schedule)
 	return l
 
+## SETS.DB beside RSET.DB: the IDs of the packs whose numbers are only this computer's own. A pack that is not
+## here keeps what was noted of it.
+func _note_sets() -> void:
+	var noted := RosterSets.note_sets(files["RSET"])
+	if not noted.is_empty():
+		files["SETS"] = noted
+
 ## PINFO.DB (pinfo_db_create): +0 u16, +2 u16 the owner's team, +4 u16 a saved game, +6 13 bytes,
-## +0x13 u16 status, +0x15 11 bytes the master password, +0x20 26 teams of 0x1e bytes: name and
+## +0x13 u16 status, +0x15 11 bytes the master password, +0x20 26 teams (`room`: more) of 0x1e bytes: name and
 ## password (11 bytes each), +0x16 1, +0x17 1 for a human team, +0x18 2, +0x19 0, +0x1a u32 0
-static func pinfo_create(humans: Array) -> PackedByteArray:
+static func pinfo_create(humans: Array, room := PLACES) -> PackedByteArray:
 	var p := PackedByteArray()
-	p.resize(PINFO_SIZE)
+	p.resize(0x20 + room * PINFO_TEAM)
 	p.encode_u16(0, humans.size())
 	p.encode_u16(2, humans[0] if not humans.is_empty() else 0)
-	for t in 26:
-		var e := 0x20 + t * 0x1e
+	for t in room:
+		var e := 0x20 + t * PINFO_TEAM
 		p[e + 0x16] = 1
 		p[e + 0x17] = 1 if humans.has(t) else 0
 		p[e + 0x18] = 2
 	return p
+
+## how many teams a PINFO has room for
+static func pinfo_places(p: PackedByteArray) -> int:
+	return maxi(0, p.size() - 0x20) / PINFO_TEAM
 
 ## password_scramble (0x3a597): the 10 bytes of a password field (`at`) XORed in place with
 ## "NHLHockey" from the key's place (key % 9) on and with "NHLHockey" backwards from its end; the
@@ -782,18 +838,18 @@ static func password_text(b: PackedByteArray, at: int, key: int) -> String:
 	return s
 
 func human(team: int) -> bool:
-	return team >= 0 and team < 26 and pinfo.size() >= PINFO_SIZE and pinfo[0x20 + team * 0x1e + 0x17] == 1
+	return team >= 0 and team < pinfo_places(pinfo) and pinfo[0x20 + team * PINFO_TEAM + 0x17] == 1
 
 func humans() -> Array:
 	var out: Array = []
-	for t in 26:
+	for t in pinfo_places(pinfo):
 		if human(t):
 			out.append(t)
 	return out
 
 # ---------------------------------------------------------------------------------------------
-# the schedule: u16 the games played, 1197 records of 6 bytes (month, day, home, away, home
-# goals, away goals; 0xff = not played)
+# the schedule: u16 the games played, 1197 records (season_games: more) of 6 bytes (month, day, home,
+# away, home goals, away goals; 0xff = not played)
 # ---------------------------------------------------------------------------------------------
 
 func games_played() -> int:
@@ -818,11 +874,12 @@ static func played(rec: PackedByteArray) -> bool:
 static func day_index(month: int, day: int) -> int:
 	return (month + 12 if month < 9 else month) * 0x1f + day
 
-## day_to_month_day (0x41c9b): a day past the month's end moves into the next month
+## day_to_month_day (0x41c9b): a day past the month's end moves into the next month; after December comes
+## January (no season of the original gets there)
 static func normalize_date(month: int, day: int) -> Vector2i:
 	while day > Exe.u8(MONTH_DAYS + month):
 		day -= Exe.u8(MONTH_DAYS + month)
-		month += 1
+		month = month + 1 if month < 12 else 1
 	return Vector2i(month, day)
 
 ## league_db_load (0x42295): a random schedule's teams shuffled inside their divisions (12 swaps
@@ -862,7 +919,7 @@ func build_schedule(random: bool) -> void:
 
 ## the next game of a team that is not played yet (the calendar's next game), -1 none
 func next_game(team: int) -> int:
-	for i in ALL_GAMES:
+	for i in all_games():
 		var r := game(i)
 		if r[0] != 0xff and (r[2] == team or r[3] == team) and not played(r):
 			return i
@@ -920,11 +977,11 @@ static func match_completed(played: int, sim) -> bool:
 ## game that already has its result change nothing and return false. `team`: the team of the player at
 ## the controls, whose own series waits for him.
 func record_match(index: int, played: int, sim, team := -1) -> bool:
-	if not League.match_completed(played, sim) or index < 0 or index >= ALL_GAMES or League.played(game(index)):
+	if not League.match_completed(played, sim) or index < 0 or index >= all_games() or League.played(game(index)):
 		return false
 	if not has_custom_schedule():
 		game_played(index, sim)
-	elif index < SEASON_GAMES:
+	elif index < season_games():
 		custom_game_played(index, sim)
 	else:
 		custom_playoff_game_played(index, team, sim)
@@ -1164,6 +1221,14 @@ func injury_of(player_key: int) -> Dictionary:
 func is_injured(player_key: int) -> bool:
 	return not injury_of(player_key).is_empty()
 
+## the keys of every injured player: for who asks about many of them at a time
+func injured_keys() -> Dictionary:
+	var out := {}
+	for r: Dictionary in active_injuries():
+		out[int(r.get("player", -1))] = true
+	out.erase(-1)
+	return out
+
 ## the persistent record created by a specific in-game injury event (its
 ## fixture index and stable player key), or {} when that announcement had no
 ## multi-game assessment. Unlike injury_of this keeps resolved records, so the
@@ -1179,11 +1244,8 @@ func injury_for_event(index: int, player_key: int) -> Dictionary:
 ## the injured roster indices of one team's current roster, by stable identity
 ## (a traded player follows his KEY.DB record, not the slot)
 func injured_list(team: int) -> Array:
-	var out: Array = []
-	for r in 28:
-		if is_injured(key_of(team, r)):
-			out.append(r)
-	return out
+	var hurt := injured_keys()
+	return [] if hurt.is_empty() else range(28).filter(func(r: int) -> bool: return hurt.has(key_of(team, r)))
 
 ## the current point streak of a player (his stable KEY.DB offset), 0 none
 func player_streak(player_key: int) -> int:
@@ -1306,18 +1368,20 @@ func _finalize_fixture(index: int, injuries: Array, streak_points: Dictionary,
 	if (st["processed"] as Dictionary).has(index):
 		return
 	var playing := {}
+	var men := {}                      # the players of both teams
 	for t in fixture_teams:
 		playing[int(t)] = true
+		for r in 28:
+			men[key_of(int(t), r)] = true
 	for r: Dictionary in st["injuries"]:
 		if not bool(r.get("active", false)):
 			continue
 		# the estimate is "games the player's team will play", so it only
 		# advances on a fixture that team actually plays: an unrelated game
 		# between two other teams never shortens an injury
-		var team := _team_of_key(int(r.get("player", -1)))
-		if team < 0:
-			team = int(r.get("team", -1))
-		if not playing.has(team):
+		# (a traded player's team is the one he is in now, and the old one only when he is in none)
+		var who := int(r.get("player", -1))
+		if (who < 0 or not men.has(who)) and not (playing.has(int(r.get("team", -1))) and _team_of_key(who) < 0):
 			continue
 		var rem := Injury.recovery_step(int(r.get("remaining", 0)), state_rng())
 		r["remaining"] = rem
@@ -2065,8 +2129,6 @@ func custom_team_totals(team: int) -> Dictionary:
 		kag[k] = false
 	var gp := 0
 	for i in custom_game_count():
-		if i >= SEASON_GAMES:
-			continue
 		var rec := game(i)
 		if not played(rec) or (rec[2] != team and rec[3] != team):
 			continue
@@ -2308,7 +2370,7 @@ func custom_series_length() -> int:
 func playoffs_started() -> bool:
 	if not has_custom_schedule():
 		return false
-	for i in range(SEASON_GAMES, ALL_GAMES):
+	for i in range(season_games(), all_games()):
 		var r := game(i)
 		if r[2] != 0xff and r[3] != 0xff:
 			return true
@@ -2317,6 +2379,13 @@ func playoffs_started() -> bool:
 ## which series of the play-offs is the final: the last of 15, or of a custom league's smaller bracket
 func final_series() -> int:
 	return next_pow2(custom_playoff_teams()) - 2 if has_custom_schedule() else 14
+
+## what the announcer calls a play-off game: [Speech.playoff_round's conference, its round]. A custom league
+## has one table for all, so only its final has a name of the original's: [0, 0] for the rounds before
+func round_said(index: int, home: int, away: int) -> Array:
+	if has_custom_schedule():
+		return [3, 3] if (index - season_games()) / 7 == final_series() else [0, 0]
+	return [Speech.playoff_conference(home, away), Speech.playoff_game_round(index)]
 
 ## the Cup champion, -1 while the final is undecided
 func custom_playoff_champion() -> int:
@@ -2348,9 +2417,9 @@ static func custom_series_wins(po: PackedByteArray, s: int) -> Array:
 static func custom_series_winner(po: PackedByteArray, s: int, n: int) -> int:
 	var a: int = po[s * 42 + 2]
 	var b: int = po[s * 42 + 3]
-	if a > 25:
-		return b if b <= 25 else -1
-	if b > 25:
+	if a >= MAX_TEAMS:
+		return b if b < MAX_TEAMS else -1
+	if b >= MAX_TEAMS:
 		return a
 	return series_winner(po, s, n)
 
@@ -2385,7 +2454,7 @@ func _round_decided(po: PackedByteArray, b: int, r: int, n: int) -> bool:
 		var s := int(span[0]) + k
 		var a: int = po[s * 42 + 2]
 		var c: int = po[s * 42 + 3]
-		if a > 25 and c > 25:
+		if a >= MAX_TEAMS and c >= MAX_TEAMS:
 			continue
 		any = true
 		if custom_series_winner(po, s, n) < 0:
@@ -2404,8 +2473,8 @@ func _sim_series(po: PackedByteArray, s: int, a: int, c: int, n: int, career: Pa
 		var base := (s * 7 + g) * 6
 		if po[base + 4] == 0xff:
 			_store_playoffs(po)
-			sim_game(SEASON_GAMES + s * 7 + g, career)
-			var rec := game(SEASON_GAMES + s * 7 + g)
+			sim_game(season_games() + s * 7 + g, career)
+			var rec := game(season_games() + s * 7 + g)
 			po[base + 4] = rec[4]
 			po[base + 5] = rec[5]
 		var w: int = po[base + 2] if po[base + 4] > po[base + 5] else po[base + 3]
@@ -2509,7 +2578,7 @@ func custom_playoff_advance(controller: int) -> void:
 					continue
 				var a: int = po[s * 42 + 2]
 				var c: int = po[s * 42 + 3]
-				if a > 25 or c > 25:
+				if a >= MAX_TEAMS or c >= MAX_TEAMS:
 					continue
 				if (a == controller or c == controller) \
 						and _controller_alive(po, b, controller, n):
@@ -2527,7 +2596,7 @@ func custom_playoff_advance(controller: int) -> void:
 		if not built:
 			break
 	if _round_decided(po, b, rounds - 1, n):
-		set_games_played(ALL_GAMES)
+		set_games_played(all_games())
 		season_over = true
 	save()
 
@@ -2535,7 +2604,7 @@ func custom_playoff_advance(controller: int) -> void:
 func custom_playoff_next_open() -> int:
 	if not has_custom_schedule():
 		return -1
-	for i in range(SEASON_GAMES, ALL_GAMES):
+	for i in range(season_games(), all_games()):
 		var r := game(i)
 		if r[0] != 0xff and r[2] != 0xff and r[3] != 0xff and not played(r):
 			return i
@@ -2545,7 +2614,7 @@ func custom_playoff_next_open() -> int:
 func custom_playoff_next_for(team: int) -> int:
 	if not has_custom_schedule():
 		return -1
-	for i in range(SEASON_GAMES, ALL_GAMES):
+	for i in range(season_games(), all_games()):
 		var r := game(i)
 		if r[0] != 0xff and (r[2] == team or r[3] == team) and not played(r):
 			return i
@@ -2558,7 +2627,7 @@ func custom_playoff_sim_before(controller: int, upto: int) -> Array:
 	if not has_custom_schedule():
 		return done
 	var career := sim_career()
-	for i in range(SEASON_GAMES, mini(upto, ALL_GAMES)):
+	for i in range(season_games(), mini(upto, all_games())):
 		var r := game(i)
 		if r[0] == 0xff or r[2] == 0xff or r[3] == 0xff or played(r):
 			continue
@@ -2627,7 +2696,7 @@ static func store_trailer(l: League, line_auto: bool, camera: int, goalie_envelo
 static func store_lines(l: League, team: int, table: PackedByteArray) -> bool:
 	var tbl: PackedByteArray = l.files.get("TEAMS", PackedByteArray())
 	var at := team * TEAM + 0xbc
-	if team < 0 or team > 25 or table.size() < 0x30 or tbl.size() < at + 0x30:
+	if team < 0 or team >= l.places() or table.size() < 0x30 or tbl.size() < at + 0x30:
 		return false
 	for i in 0x30:
 		tbl[at + i] = table[i]
@@ -2688,7 +2757,7 @@ static func team_settings_all(l: League) -> Dictionary:
 	for k in n:
 		var at := 1 + k * width
 		var t := int(b[at])
-		if t < 0 or t > 25 or out.has(t):
+		if t < 0 or t >= MAX_TEAMS or out.has(t):
 			return {}
 		var nm := ""
 		for i in 32:
@@ -2729,7 +2798,7 @@ static func team_setting(l: League, t: int) -> Dictionary:
 
 ## store one team's record (validated, clamped) and save
 static func store_team_setting(l: League, t: int, st: Dictionary) -> void:
-	if t < 0 or t > 25:
+	if t < 0 or t >= MAX_TEAMS:
 		return
 	var all := team_settings_all(l)
 	var rec := team_setting_default()
@@ -2951,10 +3020,11 @@ func _ai_injury_plan(index: int, tid: Array, dressed_sets: Array, intervals: int
 	var draw := rng.randi_range(0, 99) if roll < 0 else clampi(roll, 0, 99)
 	var count := ai_injury_count(draw)
 	var pool: Array = []
+	var hurt := injured_keys()
 	for side in 2:
 		for p: int in (dressed_sets[side] as Dictionary):
 			var k := key_of(int(tid[side]), p)
-			if k < 0 or is_injured(k):
+			if k < 0 or hurt.has(k):
 				continue
 			pool.append([side, p, k])
 	if pool.is_empty():
@@ -2987,7 +3057,7 @@ func sim_game(index: int, career: PackedByteArray, forced := -1) -> void:
 	var sched_rec := game(index)
 	var tid := [sched_rec[2], sched_rec[3]]
 	var score := [0, 0]
-	var playoffs := index >= SEASON_GAMES
+	var playoffs := index >= season_games()
 	var teams: PackedByteArray = files["TEAMS"]
 	# A Custom fixture with an unavailable player simulates a substituted
 	# lineup, but the league's saved line table must not change: work on a copy
@@ -3058,6 +3128,7 @@ func sim_game(index: int, career: PackedByteArray, forced := -1) -> void:
 	var avail := [5, 5]                                    # local_28: places not in the penalty box
 	var goalie := [0, 0]                                   # abStack_3c
 	var dressed_sets := [{}, {}]                           # the skaters dressed by each team (for the point streaks)
+	var hurt := injured_keys()
 	for t in 2:
 		pim_rate[t] = pim_rate[t] * 1000 / 0x54
 		var tr := team_rec(tid[t])
@@ -3102,7 +3173,7 @@ func sim_game(index: int, career: PackedByteArray, forced := -1) -> void:
 			var p: int = teams[tr + off]
 			# the substitution above should have replaced every injured skater;
 			# keep the guard so a short/corrupt roster can never dress one
-			if p < 25 and not is_injured(key_of(tid[t], p)):
+			if p < 25 and not hurt.has(key_of(tid[t], p)):
 				dressed[p] = true
 		dressed_sets[t] = dressed
 		for p: int in dressed:
@@ -3143,6 +3214,8 @@ func sim_game(index: int, career: PackedByteArray, forced := -1) -> void:
 	chosen_rec = -1
 	var best_shot := 0
 	while i < intervals:
+		# teams without shots or goals never end a play-off game: one of the two then scores
+		var due := rand_below(2) if n >= intervals + MOST_OVERTIME else -1
 		if fl == 0:
 			for t in 2:
 				for k in 10:
@@ -3222,7 +3295,7 @@ func sim_game(index: int, career: PackedByteArray, forced := -1) -> void:
 					var p: int = places[k]
 					if p < 25:
 						rate += _u16(career, aps[t][p] + 0xe) * 1000 / 0x13b0
-				if rate * (n + 1) - line_shots[t][line] * 1000 > 1000:
+				if rate * (n + 1) - line_shots[t][line] * 1000 > 1000 or t == due:
 					# a shot by the player of the five most due for one (not in the box)
 					var sel := -1
 					for k in 5:
@@ -3251,7 +3324,7 @@ func sim_game(index: int, career: PackedByteArray, forced := -1) -> void:
 					var sc: int = aps[t][shooter]
 					var sv := _u16(career, sc + 2) * 1000 / _u16(career, sc + 0xe) if _u16(career, sc + 0xe) != 0 else rand() % 10 + 1
 					var prob := 1000
-					if n < intervals or forced != t:
+					if t != due and (n < intervals or forced != t):
 						prob = (sv + (gv - score[t] * 1000 / 0x21)) / 2 + bias[t] + 0xd
 					var r := rand_below(1000)
 					if (forced == 0 or forced == 1) and t != forced:
@@ -3696,12 +3769,13 @@ static func set_series(po: PackedByteArray, series: int, a: int, b: int, n: int)
 		po[base + g * 6 + 3] = b if pattern[g] == 0 else a
 
 func _playoffs() -> PackedByteArray:
-	return file("SCHEDULE").slice(PLAYOFF_OFFSET, PLAYOFF_OFFSET + 0x276)
+	return file("SCHEDULE").slice(2 + season_games() * 6, 2 + all_games() * 6)
 
 func _store_playoffs(po: PackedByteArray) -> void:
 	var s: PackedByteArray = files["SCHEDULE"]
+	var first := 2 + season_games() * 6
 	for k in 0x276:
-		s[PLAYOFF_OFFSET + k] = po[k]
+		s[first + k] = po[k]
 
 ## series_winner (0x87760): the team that won n / 2 + 1 games, -1 while undecided
 static func series_winner(po: PackedByteArray, series: int, n: int) -> int:
@@ -3958,10 +4032,11 @@ func _playoff_progress(team: int, mode: int, career: PackedByteArray) -> void:
 
 ## playoff_trim_series (0x41f64): a decided series does not need its remaining games
 func trim_series(index: int) -> void:
-	if index < SEASON_GAMES:
+	if index < season_games():
 		return
-	var series_first := index - (index - SEASON_GAMES) % 7
-	var round_base := 0 if index < 0x47c else (7 if index < 0x498 else (14 if index < 0x4a6 else 21))
+	var series_first := index - (index - season_games()) % 7
+	var number := original_number(index)
+	var round_base := 0 if number < 0x47c else (7 if number < 0x498 else (14 if number < 0x4a6 else 21))
 	var count := 0
 	var first := game(series_first)
 	for g in 7:
@@ -4001,7 +4076,7 @@ func record_result(team: int, side: int, index: int, sim: Sim) -> void:
 	var teams: PackedByteArray = files["TEAMS"]
 	var season: PackedByteArray = files["SEASON"]
 	var key: PackedByteArray = files["KEY"]
-	var playoffs := index >= SEASON_GAMES
+	var playoffs := index >= season_games()
 	var b := team_rec(team) + (0x3a if playoffs else 0x28)
 	var mine: Team = sim.teams[side]
 	var other: Team = sim.teams[side ^ 1]

@@ -121,7 +121,9 @@ began in HD.
   celebrations.
 - **Live benches, penalty boxes and Stanley Cup ceremony** (26 to 30 December).
 - **Real faces** (30 December) for 94 players, made from photos. The scorer's photo is on the goal
-  card.
+  card. Since 1 January 2027 the faces on the ice look like the photos, with the player's own eyes, skin and beard in soft
+  light, not like drawings with large white eyes. Hair and shadows in a photo no longer leave dark marks on the face.
+  Players without a photo have a lifelike face too.
 - **Real goalie masks** (1 January 2027). The best goalies of NHL 94-95, 86-87 and 95-96, ten or eleven of each season, wear their own masks,
   made from photos, or the helmet and cage that they had. A roster pack can have masks of its own goalies.
 - **Part of the game** (1 January 2027). HD is on from the start, with a switch in Options > Screen & sound. There is no download
@@ -146,12 +148,29 @@ began in HD.
 - **Pause when you look away** (31 December). A match that is not online pauses when you go to another window or
   tab.
 - **Teams of every roster set in a custom league** (31 December), now also NHL 2026-27 and International.
+- **Leagues of up to 64 teams** (1 January 2027), such as all 32 of NHL 26-27 with 84 games each. A custom league had room for 26 teams and
+  1092 games. Add all in the league setup takes every team of a roster set at once. Older leagues go on as they are.
 - **Roster sets are separate packs** (31 December). NHL 2026-27, International 2026-27 and the two SM-Liiga sets
   are no longer part of the game itself and are installed beside it. The game on the site has all four. Without
-  them the game offers NHL 94-95, and a league or saved game tells which pack it needs. Online, both players need
-  the same version of a pack.
+  them the game offers NHL 94-95, and a league or saved game tells which pack it needs.
+- **Play online with any team you have** (1 January 2027). The other player no longer needs your roster pack: the team comes
+  along with its players, lines and jerseys. The scoreboard shows the team's short name where there is no logo, offline too.
+- **Get a friend's roster pack with one key** (2 January 2027). In a room, "Get Harbor League from Anna" brings the other player's own
+  league straight from their browser, with all its teams, logos and faces, in a few seconds. Then both of you can choose its teams, and
+  you keep it for playing offline. "My pack: my friend can get it" turns it off for your own. It needs a direct connection
+  between two browsers.
 - **Install roster packs in the game** (1 January 2027). Extras > Roster packs opens a pack's zip file, replaces an older version and
   removes packs, on a computer and in the browser. Leagues and saved games tell which pack they need when it is gone.
+- **Roster packs that anybody can write** (1 January 2027). A pack can now be made in a text editor or a spreadsheet: a list of teams, a
+  list of players and their logos. The game makes the rest, and says in which row a mistake is. A newer version of a pack that came with
+  the game can be installed over it, and removed again.
+- **League maker** (1 January 2027). A web page beside the browser game where you make your own league or change a pack that you have:
+  teams, players, ratings, statistics, lines, jerseys, logos, and faces and goalie masks from photos, which
+  never leave your computer. It can also make only new looks for teams that you have, NHL 94-95 too, or a whole real season,
+  with its statistics and ratings made from them, out of free files that you download yourself.
+  It lists what is left to do, shows every mistake, and saves a zip file for Extras > Roster packs. A button on every page puts
+  the pack straight into the game to try it. Extras > Roster packs > League maker opens it.
+  Its guide goes from the first team to the finished pack in the game, and tells how to update, replace and remove one.
 - **What a roster pack holds** (1 January 2027). Extras > Roster packs tells how many of a pack's teams have a logo and jerseys,
   and how many of its players have statistics, a face or a goalie mask, such as "582/704".
 - **Faces in roster packs** (1 January 2027). With the HD graphics, a pack can have faces of its own players, for its teams only. So a
@@ -183,6 +202,14 @@ In a match (31 December):
 - A click on the pause menu or the box score could end the match without asking.
 - The keys for the sound effects (S), the music (M) and the players' numbers (Tab) did nothing online.
 
+In the Central Registry (1 January 2027):
+
+- Changes to the players of a roster pack were saved, but no game or league used them. Now they count in single games
+  and new leagues. Online, everyone still plays with the original players.
+- Changes to NHL 94-95 reached single games only after the game had been started again. They count at once.
+- In some roster packs a jersey number was compared with the players of the pack's first team, so that a free number
+  could be refused and one in use taken. It is compared with the player's own team.
+
 In leagues and saved games (31 December):
 
 - A saved game went on with the settings and teams of the menu instead of its own, and was deleted as soon as
@@ -199,6 +226,10 @@ In leagues and saved games (31 December):
 - Leagues and saved games survive a closed browser or a full disk during saving, and you are told if saving
   fails. Replacing a league keeps the old one until the new one is ready.
 - Leaving a league or play-off game asks first, and league setup asks before it throws your choices away.
+- In a new custom league with a very long season, January now follows December. The dates of its saved highlights went on to a 13th month
+  (1 January 2027).
+- In the playoffs of a custom league the announcer no longer names conferences of the original game. He names only the final
+  (1 January 2027).
 - Letters such as ä and ö could not be typed in names. They are shown as a and o.
 
 With the HD graphics:
@@ -214,6 +245,21 @@ With the HD graphics:
   follow drawings of the real jerseys, and St. Louis's white jersey has only blue at the bottom (1 January 2027).
 - The players on the benches turned their heads away from the play: up the ice when the puck was down the ice, and the other way
   round. They now follow the puck (1 January 2027).
+- A player whose photo shows him in a helmet or a cap had a strip of it on his forehead, such as a red or black band in Philadelphia of
+  NHL 95-96, and sometimes brows of its color. The strip is gone, in all rosters with faces and in the League maker. Four players also had
+  the face or photo of another man (1 January 2027).
+
+With roster packs and the League maker (2 January 2027):
+
+- While two players were connected directly, a changed page at the other end could overwrite the game's memory with a message that was
+  too long. Such a message is now thrown away.
+- A damaged or badly made roster pack could freeze the game, or make a league that could not be opened again. It is now refused, and
+  says why. A play-off game between teams that never score ends too.
+- Removing the update of a pack threw away your changes to the players of the version before it. They now come back with it.
+- In the League maker, the face and mask of a player with letters such as š or č in his name did not reach the game, two teams with
+  the same code lost a logo, and a click on a page's button right after typing did nothing. Work that was not saved could be
+  replaced without a question.
+- A new league starts with a name, such as LEAGUE1, which you can change. Without one, the last step went back and made no league.
 
 With the newer rosters (31 December):
 

@@ -226,7 +226,9 @@ static func _csv_rows(text: String) -> Array:
 		out.append(_split_csv_line(line.trim_prefix("\ufeff")))
 	return out
 
-static func _split_csv_line(line: String) -> Array:
+static func _split_csv_line(line: String, mark := ",") -> Array:
+	if not "\"" in line:
+		return Array(line.split(mark))
 	var out: Array = []
 	var cur := ""
 	var quoted := false
@@ -243,7 +245,7 @@ static func _split_csv_line(line: String) -> Array:
 			else:
 				cur += c
 		else:
-			if c == ',':
+			if c == mark:
 				out.append(cur)
 				cur = ""
 			elif c == '"':

@@ -42,7 +42,8 @@ Which version is out: `version.json` on the site and `/opt/nhl95-server/nhl95.ve
 tools/web/release.sh --rollback
 ```
 
-It takes the page and the pack one step back together. The files of before the first release with this script have no
+It takes the page and the pack one step back together, or the page alone when `tools/web/deploy.sh` published last. There is one step:
+a second time is refused. The files of before the first release with this script have no
 `version.json`, so going back to them needs `--force`.
 
 ## Once, on the server

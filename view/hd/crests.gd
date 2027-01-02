@@ -103,16 +103,38 @@ static func find(file:String, on_dark:bool) -> String:
 static func places(file:String) -> Array:
     if file == "":
         return []
-    var out := [HdAssets.logos.path_join(file)]
-    for pack: RosterPacks.Pack in RosterPacks.all().values():
+    var out := _worn(file)
+    out.append(HdAssets.logos.path_join(file))
+    for pack: RosterPacks.Pack in RosterPacks.with_guests():
         if file.ends_with("-chest") or file.begins_with(pack.tag+"-"):
-            out.append_array(HdAssets.pictures(pack,"logos").map(func(d:String)->String:return d.path_join(file)))
+            out.append_array(_in(pack,file))
         if file.begins_with(pack.tag+"-"):
             HdDownload.shown(pack)
             var other := also(pack)
             if other:
-                var theirs := other.tag+file.trim_prefix(pack.tag)
-                out.append_array(HdAssets.pictures(other,"logos").map(func(d:String)->String:return d.path_join(theirs)))
+                out.append_array(_in(other,other.tag+file.trim_prefix(pack.tag)))
+    return out
+
+# In the packs of only looks: BOS.png for NHL95-BOS and for the BOS of another pack, BOS-chest for what a club of 1994-95 has on its chest
+static func _worn(file:String) -> Array:
+    var out := []
+    for one: RosterPacks.Pack in RosterPacks.looks:
+        var of := RosterPacks.set_of_looks(one)
+        var tag := ORIGINAL if of == RosterSets.ORIGINAL else RosterPacks.of(of).tag+"-" if of > 0 else ""
+        if tag != "" and file.begins_with(tag):
+            out.append((one.dir+"logos").path_join(file.trim_prefix(tag)))
+        elif of == RosterSets.ORIGINAL and file.ends_with("-chest") and file.count("-") == 1:
+            out.append((one.dir+"logos").path_join(file))
+    return out
+
+# In one pack. Those of the readable format need no tag before the team: TAP.png
+static func _in(pack:RosterPacks.Pack, file:String) -> Array:
+    var names := [file]
+    if pack.format==RosterPacks.READABLE and file.begins_with(pack.tag+"-"):
+        names.append(file.trim_prefix(pack.tag+"-"))
+    var out := []
+    for folder: String in HdAssets.pictures(pack,"logos"):
+        out.append_array(names.map(func(n:String)->String:return folder.path_join(n)))
     return out
 
 # The pack whose logos the clubs of this one may wear, null without one
@@ -147,7 +169,7 @@ static func _open(path:String) -> Image:
 
 # A team of a pack that is as in 1994-95 (NHL87:BOS) has the logo of the game's own team too.
 static func _original(name:String) -> String:
-    for pack: RosterPacks.Pack in RosterPacks.all().values() if ":" in name else []:
+    for pack: RosterPacks.Pack in RosterPacks.with_guests() if ":" in name else []:
         for team: Dictionary in pack.teams if name.begins_with(pack.tag+":") else []:
             if team.code == name.get_slice(":",1) and team.original >= 0:
                 return preload("res://view/hd/styles.gd").KITS.keys()[team.original]

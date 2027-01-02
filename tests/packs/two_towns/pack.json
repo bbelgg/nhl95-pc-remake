@@ -1,0 +1,27 @@
+{
+	"format": 1,
+	"id": "two_towns",
+	"version": 1,
+	"name": "Two Towns",
+	"set": 250,
+	"tag": "TWO",
+	"short": "TWO",
+	"teams": [
+		{"code": "OWL"},
+		{"code": "ANC"}
+	],
+	"kits": {
+		"OWL": {"stripe": "EDGED", "pads": "STACK", "leather": "ece7dc", "home": ["f8fafc", "1f4d3a", "f8fafc", "1f4d3a", "e0a526", "f8fafc", "1f4d3a", "f8fafc"], "road": ["1f4d3a", "1f4d3a", "1f4d3a", "e0a526", "f8fafc", "1f4d3a", "1f4d3a", "1f4d3a"]},
+		"ANC": {"stripe": "BAND", "pads": "RAILS", "leather": "ece7dc", "home": ["f8fafc", "132953", "f8fafc", "132953", "c8d3df", "f8fafc", "132953", "f8fafc"], "road": ["132953", "132953", "132953", "f8fafc", "c8d3df", "132953", "132953", "132953"]}
+	},
+	"contents": {"logos": [0, 2], "jerseys": [2, 2], "statistics": [44, 44], "faces": [0, 40], "masks": [0, 4]},
+	"files": {
+		"teams.db": "45ebe1ccc68ebd8dc6aa40856fda51d874ae7ba64ab4d7b80d3c6bb15d8f47d4",
+		"key.db": "763cbb9d0592df3e7d35d3c40fbd8cc823303cd2f1282bd627f6ca645203e7cb",
+		"att.db": "91b2bb7d18ccfbf249242acf5f81ca99326ad3e3d02a51918e5a0696b6f8e975",
+		"career.db": "9f46fe4fcb39b7e269199f7655d243f80f637857d11371310dc7181a522729a4",
+		"season.db": "e2276a8c27e9236753ab1a5c7a7ba6e39405d6f00160997ed91f84e64f775c28",
+		"homepals.bin": "65251ef62182e7cc4260df1b3c777b689c47e20cfd09bca68a02ac541ae1baef",
+		"awaypals.bin": "38a1bcd85d5f2c81efcd8e670c8ad600b8c551d226c614131c0e43d9015104e5"
+	}
+}

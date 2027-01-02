@@ -70,10 +70,9 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header Set-Cookie $nhl95_name_cookie always;
     add_header Set-Cookie $nhl95_access_cookie always;
-    # The engine needs 'wasm-unsafe-eval'. The page (tools/web/shell.html) has no inline script since
-    # 2026-12-31: 'unsafe-inline' of script-src is for the earlier releases kept for a rollback,
-    # and can go when none of them is left (tests/web/page.mjs runs the page without it).
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' wss://@SITE@; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+    # The engine needs 'wasm-unsafe-eval'. No page has an inline script (since 2026-12-31), and none may run: the
+    # logos of a stranger's pack are SVG files, which can hold one.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' wss://@SITE@; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header Referrer-Policy "no-referrer" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;

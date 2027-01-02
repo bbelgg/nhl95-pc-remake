@@ -3,6 +3,8 @@
 //   node tests/web/online.mjs desktop    HD in the desktop game against classic in the browser
 //   node tests/web/online.mjs cut        one player's connection is cut for five seconds in the middle, and
 //                                        the other one leaves with Esc at the end
+//   node tests/web/online.mjs pack       HD plays with a team of a pack from the league maker, which neither the other
+//                                        player nor the match server has
 // Needs tools/build-web.sh, Node 22 or newer, and the lobby server (docs/ONLINE.md) built;
 // PICKS=4:2,1:3 plays with other teams (set:team, sets from roster packs: docs/PACKS.md).
 // LOBBY names its program, HOST_PACK a pack for the match server instead of this source. Both players sit behind a delay of 40 to 60 ms each way.
@@ -14,7 +16,8 @@ import { browse, check, finish, freePort, lobbyExe, play, root, serve, sleep, un
 const web = resolve(process.env.WEB ?? join(root, 'build/web'));
 const desktop = process.argv[2] === 'desktop';
 const cutOff = process.argv[2] === 'cut';
-const out = join(root, 'tmp/web/online-test' + (desktop ? '-desktop' : cutOff ? '-cut' : ''));
+const ownPack = process.argv[2] === 'pack';
+const out = join(root, 'tmp/web/online-test' + (ownPack ? '-pack' : '') + (desktop ? '-desktop' : cutOff ? '-cut' : ''));
 const LOBBY = await freePort(), SECONDS = 70, PICKS = (process.env.PICKS ?? '0:3,0:14').split(',');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'rooms'), { recursive: true });
@@ -23,6 +26,7 @@ const godot = execFileSync(join(root, 'tools/find-godot.sh'), { encoding: 'utf8'
 const lobby = spawn(lobbyExe, [], { cwd: out, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME,
 	BIND_ADDR: `127.0.0.1:${LOBBY}`, DATABASE_URL: `sqlite:${join(out, 'lobby.db')}?mode=rwc`, NHL94_HOST_LOG_DIR: join(out, 'rooms'),
 	GAME_HOST_NAME: 'nhl95', GAME_HOST_EXE: godot, GAME_HOST_ARGS: `--headless ${process.env.HOST_PACK ? '--main-pack ' + resolve(process.env.HOST_PACK) : '--path ' + root} --audio-driver Dummy --log-file ${join(out, 'host.log')} -- --host-room` } });
+process.on('exit', () => lobby.kill());         // (also when a check below throws)
 const lobbyLog = createWriteStream(join(out, 'lobby.log'));
 lobby.stdout.pipe(lobbyLog);
 lobby.stderr.pipe(lobbyLog);
@@ -46,6 +50,25 @@ try {
 		hd = { lines: desk };
 	} else {
 		hd = await browser.visitor();
+		if (ownPack) {
+			await hd.go(server.url + 'maker/index.html');
+			await until(() => hd.peek('document.documentElement.dataset.ready'), 10, 'the maker');
+			await hd.run("document.getElementById('example').click()");
+			await until(() => hd.peek("!!document.querySelector('[data-page=finish]')"), 10, 'the pages');
+			await hd.run("document.querySelector('[data-page=finish]').click()");
+			await hd.send('Runtime.evaluate', { expression: "document.getElementById('try').click()", userGesture: true });
+			hd = await browser.opened(`:${server.port}/index.html`);
+			await until(() => hd.run(`new Promise((done) => {
+				const ask = indexedDB.open('/userfs');
+				ask.onsuccess = () => {
+					const all = ask.result;
+					const end = (found) => (all.close(), done(found));
+					if (![...all.objectStoreNames].includes('FILE_DATA')) return end(false);
+					all.transaction('FILE_DATA').objectStore('FILE_DATA').getAllKeys().onsuccess = (e) => end(e.target.result.some((k) => k.endsWith('/packs/harbor_league/pack.json')));
+				};
+			})`), 60, 'the pack in the game');
+			PICKS[0] = '5:3';
+		}
 		await hd.go(server.url + '?perf');
 		await until(() => hd.peek('typeof nhl95Hd === "object" && nhl95Hd.state === "ready" && nhl95Hd.here("core") && nhl95Hd.here("nhl9495")'), 90, 'the HD graphics');
 		await hd.go(server.url + '?perf&online=create&pick=' + PICKS[0]);

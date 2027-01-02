@@ -551,10 +551,11 @@ func _online_dev_match(page: OnlineScreen, how: String, choice: Dictionary, dire
 
 ## ?linkcheck=create, ?linkcheck=join:ID (web): a trial of the direct link between two browsers, without
 ## a match (LinkCheck); ?stun=HOST:PORT the server that tells each its public address
-## ?linkcheck=invite, ?linkcheck=reply: the same between two people who pass on codes, without a lobby (CodeCheck)
+## ?linkcheck=invite, ?linkcheck=reply: the same between two people who pass on codes, without a lobby (CodeCheck). Then
+## with &give=ID and &get=ID a roster pack goes from one to the other
 func _link_check(how: String) -> void:
 	if how in ["invite", "reply"]:
-		var codes := CodeCheck.new(how, stun_server())
+		var codes := CodeCheck.new(how, stun_server(), _query("give"), _query("get"))
 		while true:                    # (the page stays, with what came of it)
 			await get_tree().process_frame
 			codes.poll(Time.get_ticks_usec() / 1000.0)

@@ -7,7 +7,7 @@
 #                 with --rollback: also when the versions of what is kept there are not known
 #     --now       also while a match runs on the server (it may break)
 #     --dry-run   prints every step on the server and does none of them
-#     --rollback  the pack and the page of before the last release again (one step back)
+#     --rollback  the pack and the page of before the last release again (one step back; after deploy.sh the page alone)
 # The page and the pack must have the same GAME_VERSION (net/LobbyClient.gd), else matches fall apart:
 # different ones are always refused.
 set -euo pipefail
@@ -60,15 +60,25 @@ if [ -n "$rollback" ]; then
 $no_match
 web=/opt/nhl95-web
 now=\$(basename \"\$(readlink -f \$web/current)\")
-before=\$(ls -1 \$web/releases | sort | awk -v now=\"\$now\" '\$0 < now' | tail -n 1)
-[ -n \"\$before\" ] || { echo 'no earlier page is kept here' >&2; exit 6; }
-game() { sed -nE 's/^ *\"game_version\": \"([^\"]*)\".*/\\1/p' \"\$1\" 2>/dev/null || true; }
-page=\$(game \$web/releases/\$before/version.json)
-pack=\$(game $SERVER/nhl95.version.json.previous)
-echo \"the page of \$before has GAME_VERSION \${page:-unknown}, the pack of before \${pack:-unknown}\"
+# deploy.sh tells which page was there before; a site of before 2 January 2027 has only the dates
+if [ -L \$web/previous ]; then before=\$(basename \"\$(readlink -f \$web/previous)\")
+else before=\$(ls -1 \$web/releases | sort | awk -v now=\"\$now\" '\$0 < now' | tail -n 1); fi
+[ \"\$before\" != \"\$now\" ] || { echo 'the last release has been taken back already' >&2; exit 6; }
+[ -n \"\$before\" ] && [ -d \$web/releases/\$before ] || { echo 'no earlier page is kept here' >&2; exit 6; }
+say() { sed -nE 's/^ *\"'\$1'\": \"([^\"]*)\".*/\\1/p' \"\$2\" 2>/dev/null || true; }
+page=\$(say game_version \$web/releases/\$before/version.json)
+# the page alone was published last (deploy.sh), when it is of another commit than the pack: then the pack stays
+info=$SERVER/nhl95.version.json
+has=\$(say commit \$info)
+if [ -n \"\$has\" ] && [ \"\$has\" != \"\$(say commit \$web/current/version.json)\" ]; then stays=1; else stays=''; info=\$info.previous; fi
+pack=\$(say game_version \$info)
+echo \"the page of \$before has GAME_VERSION \${page:-unknown}, the pack \${stays:+that stays }\${pack:-unknown}\"
 if [ -n \"\$page\" ] && [ -n \"\$pack\" ] && [ \"\$page\" != \"\$pack\" ]; then echo 'they do not fit together: nothing was changed' >&2; exit 7; fi
 if [ -z \"\$page\" ] || [ -z \"\$pack\" ]; then [ -n '$force' ] || { echo 'not known whether they fit together: add --force if you know it' >&2; exit 7; }; fi
+if [ -z \"\$stays\" ]; then
 $swap
+fi
+sudo ln -sfn \$web/releases/\$before \$web/previous      # (the same as the page: there is no step further back)
 sudo ln -sfn \$web/releases/\$before \$web/current.new
 sudo mv -T \$web/current.new \$web/current
 echo \"the page is \$before again\""
@@ -136,6 +146,8 @@ sudo chmod 644 nhl95.pck.new nhl95.version.json.new
 $no_match
 said=\$(HOME=\$user timeout 90 ./godot --headless --main-pack nhl95.pck.new --audio-driver Dummy -- --host-room </dev/null 2>&1 || true)
 grep -q 'host-room: no launch on stdin' <<< \"\$said\" || { echo \"\$said\" | tail -n 20 >&2; echo 'the new pack does not start' >&2; exit 8; }
+# (one may have begun meanwhile)
+$no_match
 if [ -f nhl95.pck ]; then sudo cp -p nhl95.pck nhl95.pck.previous; fi
 if [ -f nhl95.version.json ]; then sudo cp -p nhl95.version.json nhl95.version.json.previous; else sudo rm -f nhl95.version.json.previous; fi
 sudo mv nhl95.pck.new nhl95.pck

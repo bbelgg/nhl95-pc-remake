@@ -6,11 +6,56 @@
 	const SIDE = 512; // pixels of a drawn logo
 	let field = null;
 
+	// What the league maker (maker/page/handover.js) leaves for the game, in the browser's own storage
+	const SHELF = 'nhl95-maker';
+	const HANDED = new URL('handed-pack.zip', location.href);
+	const NAMES = new URL('set-names.json', location.href);
+	const fetchHanded = async () => {
+		const answer = window.caches && await (await caches.open(SHELF)).match(HANDED);
+		if (!answer) {
+			throw new Error('nothing was handed over');
+		}
+		return answer;
+	};
+	const look = () => fetchHanded().then(() => {
+		packs.handed = true;
+		return true;
+	}, () => false);
+
 	const packs = window.nhl95Packs = {
 		// What came of the file window; the game reads it once a frame and empties it: '' nothing yet, here (the
 		// file is where the game asked for it), key (the browser wants a key or a click first), big, file (unreadable)
 		state: '',
 		painting: '', // busy, done, failed
+		handed: false, // the league maker's page has one for the game: take() gets it
+
+		take(path, most) {
+			packs.handed = false;
+			packs.state = '';
+			fetchHanded().then(async (answer) => {
+				const bytes = await answer.arrayBuffer();
+				if (bytes.byteLength > most) {
+					packs.state = 'big';
+					return;
+				}
+				engine.copyToFS(path, bytes);
+				packs.state = 'here';
+				await (await caches.open(SHELF)).delete(HANDED);
+			}).catch((err) => {
+				console.warn('Roster pack:', err);
+				packs.state = 'file';
+			});
+		},
+
+		// the league maker, in a tab of its own. names: the teams and players that are here (rosters/SetNames.gd), for new looks
+		make(names) {
+			if (navigator.userActivation && !navigator.userActivation.isActive) {
+				packs.state = 'key_page';
+				return;
+			}
+			window.caches?.open(SHELF).then((shelf) => shelf.put(NAMES, new Response(names, { headers: { 'Content-Type': 'application/json' } }))).catch(() => {});
+			window.open('maker/index.html', 'nhl95-maker');
+		},
 
 		// path: where the game wants the file; most: the bytes it may have
 		pick(path, most) {
@@ -72,4 +117,16 @@
 			}
 		},
 	};
+
+	window.name = 'nhl95-game'; // the league maker finds this tab by it
+	// one that waits since before the game started, or that comes while it is open here
+	look();
+	if (window.BroadcastChannel) {
+		const maker = new BroadcastChannel(SHELF);
+		maker.onmessage = async ({ data }) => {
+			if (data === 'handed' && document.documentElement.dataset.running === 'yes' && await look()) {
+				maker.postMessage('seen');
+			}
+		};
+	}
 }());

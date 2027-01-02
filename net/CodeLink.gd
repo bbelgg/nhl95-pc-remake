@@ -37,7 +37,7 @@ func invite(now_ms: float) -> void:
 	_id = dice.randi()
 	_channel = _pc.create_data_channel("nhl95", {"ordered": false, "maxRetransmits": 0})
 	_room = _pc.create_data_channel("room", {"ordered": true})
-	if _channel == null or _room == null or _pc.create_offer() != OK:
+	if _channel == null or _room == null or not _pack_channel() or _pc.create_offer() != OK:
 		_fail("no offer")
 
 ## a pasted text: the reply to our invite, or an invite when we made none. "" when it is right, else one of WRONG
@@ -77,10 +77,14 @@ func hear(_m: Dictionary, _now_ms: float) -> bool:
 func poll(now_ms: float) -> void:
 	if _room != null:
 		_room.poll()
-		while _room.get_available_packet_count() > 0:       # (first: a page that closes takes the channels with it)
+		# (first: a page that closes takes the channels with it. A channel that closes gives no more words, and would count them for ever)
+		while _room.get_ready_state() == WebRTCDataChannel.STATE_OPEN and _room.get_available_packet_count() > 0:
 			var word := _room.get_packet().get_string_from_utf8()
 			left = left or word == GOODBYE
 			heard.append(word)
+		# the engine forgets a word that came in the same frame as the end. A way that broke is no longer connected by then
+		left = left or (state == "open" and _room.get_ready_state() != WebRTCDataChannel.STATE_OPEN \
+			and _pc.get_connection_state() == WebRTCPeerConnection.STATE_CONNECTED)
 	super(now_ms)
 	if state == "open" and _room.get_ready_state() != WebRTCDataChannel.STATE_OPEN:
 		_fail("the room's channel closed")

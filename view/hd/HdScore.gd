@@ -130,6 +130,8 @@ static func score(c: Node2D, sim: Sim, hd: HdPack, t: int, rect: Rect2, crest_fi
 	var crest := Vector2(tall * 1.29, tall)
 	var x := rect.position.x + 16 if crest_first else rect.end.x - 16 - crest.x
 	c.draw_texture_rect(hd.crests[t], Rect2(Vector2(x, rect.position.y + (rect.size.y - tall) * .5 - 3), crest), false)
+	if hd.codes[t] != "":
+		caption(c, x, rect.get_center().y + 16, crest.x, hd.codes[t], 50)
 	var left := rect.position.x + (crest.x + 16 if crest_first else 0.0)
 	var goals := str(sim.teams[t].goals)
 	var high := 94.0 if goals.length() > 1 and rect.size.x < 400 else 106.0

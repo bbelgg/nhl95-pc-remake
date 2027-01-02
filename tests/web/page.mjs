@@ -5,7 +5,7 @@
 // warning before a match is left, and the page after Exit. The warning and Exit also from the game's own menus. About three minutes.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { browse, check, csp, faceOff, finish, root, serve, sleep, until, wrong } from './lib.mjs';
+import { browse, check, faceOff, finish, root, serve, sleep, until, wrong } from './lib.mjs';
 
 const web = join(root, 'build/web');
 const out = join(root, 'tmp/web/page-test');
@@ -14,7 +14,6 @@ const wanted = process.argv[2] ?? '';
 
 const site = { asked: [], half: '', cut: '' };    // half: this file stops midway, until go() is called; cut: it breaks off there
 const server = await serve({
-	rules: csp.replace(/(script-src[^;]*) 'unsafe-inline'/, '$1'),
 	answer(path, request, reply, headers) {
 		site.asked.push(path);
 		if (path !== site.half && path !== site.cut) return false;

@@ -222,6 +222,65 @@ void vertex() {
     POSITION=vec4(screen.x,-screen.y,clamp(p.z/90.,-.99,.99),1.);
 }
 
+// A face has no flat steps: its light is soft and its shadows are warm.
+vec3 flesh(vec3 dye,float light){
+    dye=mix(vec3(dot(dye,vec3(.30,.59,.11))),dye,.86);
+    return dye*mix(vec3(.42,.31,.30),vec3(1.10,1.08,1.06),smoothstep(.04,.76,light));
+}
+
+// Where the photo shows what is at this place of the head. His eyes are a fifth larger than life and the brows a little farther above them:
+// a face is 20 pixels wide from the stands, and they would run together.
+vec2 seen_at(vec2 to){
+    vec2 e=vec2(abs(to.x)-.80,to.y+.62);
+    float near=1.-smoothstep(.35,1.,length(e/vec2(.75,.52)));
+    e/=1.+.28*near;
+    e.y-=.09*smoothstep(.12,.34,e.y)*(1.-smoothstep(.7,1.,e.y));
+    return vec2((e.x+.80)*sign(to.x),e.y-.62);
+}
+
+// Eyes, brows, nose and mouth in their natural size. A photo has them already: there the eyes and brows are only made clearer, as
+// some are lost behind a visor or in the shadow of a helmet.
+vec3 features(vec3 dye,vec2 to){
+    if (own_face) {
+        // SIDE and MIDDLE of tools/faces/faces.swift: 4.8 units each way, the top at .9.
+        vec2 seen=seen_at(to);
+        vec4 own=textureLod(face,vec2((mirrored ? -seen.x : seen.x)/4.8+.5,(.9-seen.y)/4.8),max(log2(26.7/max(density,1.))-1.,0.));
+        dye=mix(dye,own.rgb,own.a);
+    }
+    float dot_size=.35/max(density,1.);
+    float s=abs(to.x);
+    vec2 e=vec2(s-.80,to.y+.62);
+    vec3 hairs=own_face ? brow_color*.85 : hair_color*.72;
+    if (!own_face) {
+        // The shape of a face: the sockets of the eyes, the nose, the folds beside the mouth, the chin.
+        float deep=.26*(1.-smoothstep(.3,1.15,length((vec2(s,to.y)-vec2(.74,-.46))/vec2(.62,.40))));
+        deep+=.20*(1.-smoothstep(.0,.17,abs(s-.31-.10*smoothstep(-1.,-1.6,to.y))))*smoothstep(-.35,-.8,to.y)*smoothstep(-1.75,-1.55,to.y);
+        deep+=.44*(1.-smoothstep(.35,1.15,length(vec2(to.x/.42,(to.y+1.80)/.13))));
+        deep+=.12*(1.-smoothstep(.0,.13,abs(s-.66-.22*(-1.7-to.y))))*smoothstep(-1.65,-1.8,to.y)*smoothstep(-2.5,-2.25,to.y);
+        deep+=.14*(1.-smoothstep(.2,1.1,length(vec2(to.x/.48,(to.y+2.66)/.12))));
+        dye*=1.-deep*vec3(.85,1.,1.);
+        dye=mix(dye,dye*vec3(1.03,.90,.88),.6*(1.-smoothstep(.2,1.,length((vec2(s,to.y)-vec2(1.15,-1.45))/vec2(.55,.45)))));
+        dye=mix(dye,mix(dye,hair_color,.5),.26*smoothstep(-1.75,-2.3,to.y-.25*s*s));      // shaved this morning
+        dye=mix(dye,vec3(.66,.33,.31)*(.55+.45*skin_color.r),.62*(1.-smoothstep(.75,1.1,length(vec2(to.x/.52,(to.y+2.33)/.15)))));
+        dye=mix(dye,vec3(.27,.11,.10),.72*(1.-smoothstep(.03,.03+dot_size*1.5,abs(to.y+2.32+.05*s*s)))*(1.-smoothstep(.42,.58,s)));
+    }
+    float wide=.45+.03*look.w, high=.20+.025*gaze.x;
+    float lid=high*(1.-e.x*e.x/(wide*wide));                 // the edge of the upper lid, and a flatter one below
+    float open=smoothstep(-dot_size,dot_size,lid-e.y)*smoothstep(-dot_size,dot_size,e.y+lid*.8)*(1.-smoothstep(wide*.85,wide*1.05,abs(e.x)));
+    float much=own_face ? .85 : .95;
+    dye=mix(dye,vec3(.97,.96,.95)*(.35+.65*skin_color.r),open*much);
+    float ring=length(vec2(e.x,e.y-.01));
+    dye=mix(dye,own_face ? iris_color*.18 : vec3(.10,.075,.065),(1.-smoothstep(.13,.13+dot_size*1.3,ring))*max(open,.35)*.95);
+    float lash=(1.-smoothstep(.035,.035+dot_size*1.1,abs(e.y-lid-.04)))*(1.-smoothstep(wide*.9,wide*1.15,abs(e.x)));
+    dye=mix(dye,hairs*.45,lash*(own_face ? .80 : .85));
+    // The middle of a brow is where the photo has it, thinner at its outer end.
+    vec2 b=vec2(s-.84,to.y+.01-.10*s-gaze.y-(gaze.z-.05)*(s-.84));
+    if (!own_face) b.y+=.20;
+    b.y+=.10*b.x*b.x;
+    float brow=1.-smoothstep(.55,1.25,length(b/vec2(.55,(.085+.02*gaze.w)*(1.-.35*smoothstep(0.,.5,b.x))+dot_size*.4)));
+    return mix(dye,hairs,brow*(own_face ? .78 : .90));
+}
+
 // Red, blue and white of the approved paint; any other dye gets steps of its own color.
 vec3 brush(vec3 dye,float light){
     vec3 own=cel(dye,light);
@@ -313,6 +372,7 @@ void fragment() {
         float fill=max(dot(n,normalize(vec3(1.,.2,.3))),0.);
         float light=.23+.59*key+.12*fill+.09*n.y;
         light+=.20*tall*max(dot(n,vec3(0.,-.40,.917)),0.);
+        bool real=role==SKIN || official && (role==GLOVE || role==PALM || role==PAD);      // bare skin: see flesh()
         vec2 p=UV;
         vec4 ink=vec4(0.);
         vec3 dye=body_color.rgb;
@@ -350,24 +410,13 @@ void fragment() {
         } else if (role==SKIN) {
             dye=skin_color;
             light=.30+light*.62;
-            if (own_face && part_id==3) {
-                // SIDE and MIDDLE of tools/faces/faces.swift: 4.8 units each way, the top at .9.
-                vec4 own=texture(face,vec2((mirrored ? -at.x : at.x)/4.8+.5,(.9-at.y)/4.8),-.8);
-                dye=mix(dye,own.rgb,own.a*smoothstep(.2,.9,at.z));
-            }
-            if (part_id==3 && at.z>.8) {
-                vec2 q=vec2(abs(at.x),at.y);
-                light-=.22*smoothstep(-.35,.15,at.y);           // under the brim
-                float white=1.-smoothstep(.85,1.15,length((q-vec2(.80,-.62))/(own_face ? vec2(.44+.03*look.w,.23+.035*gaze.x) : vec2(.46,.30))));
-                float iris=1.-smoothstep(.75,1.2,length((vec2(at.x-sign(at.x)*.80,at.y+.62))/vec2(.21,.29)));
-                float brow=1.-smoothstep(.8,1.2,length(vec2(q.x-.85,at.y+.10-.10*q.x-gaze.y-(gaze.z-.05)*(q.x-.85)*step(.0001,abs(gaze.y)+abs(gaze.z)))/vec2(.62,.14+.04*gaze.w)));
-                float mouth=1.-smoothstep(.8,1.2,length((vec2(at.x,at.y+2.35+.06*at.x*at.x))/vec2(.66,.12)));
-                if (own_face) {
-                    // The photo has the rest. Eyes and brows as small as his would be lost from the stands.
-                    mouth=0.;
-                } else dye=mix(dye,vec3(.80,.52,.38),.55*smoothstep(-1.9,-2.5,at.y)*step(abs(at.x),1.5));   // stubble
-                dye=mix(dye,vec3(.98,.985,1.),white); light=mix(light,.72,white);
-                ink=vec4(mix(mix(own_face ? iris_color*.45 : vec3(.05,.05,.09),brow_color*.8,own_face ? brow*(1.-iris) : 0.),vec3(.42,.10,.10),mouth),max(iris,max(brow*.9,mouth)));
+            if (part_id==3) {
+                light-=.13*smoothstep(-.45,.25,at.y);           // under the brim
+                light-=.16*smoothstep(-2.40,-2.70,at.y)*smoothstep(.2,.9,at.z);      // below the mouth: the chin is no shelf
+                // Four looks at each pixel: an eye is five of them wide.
+                vec2 u=dFdx(at.xy), v=dFdy(at.xy);
+                vec3 sum=features(dye,at.xy+.125*u+.375*v)+features(dye,at.xy+.375*u-.125*v)+features(dye,at.xy-.125*u-.375*v)+features(dye,at.xy-.375*u+.125*v);
+                dye=mix(dye,sum*.25,smoothstep(.2,.9,at.z));
             }
         } else if (role==HAIR) { dye=hair_color; light+=sqrt(locks)*.09*sin(at.x*8.+at.y*.8); }
         else if (role==INK) { dye=vec3(.07,.08,.13); }
@@ -482,7 +531,7 @@ void fragment() {
         // Navy cloth has no light of its own and would read as black.
         float navy=smoothstep(.03,.09,dye.b-dye.r)*(1.-smoothstep(.28,.42,max(dye.g,dye.b)));
         if (role<=PANTS) dye+=navy*(dye*.45+vec3(.012,.035,.10));
-        c=role==PAD||role==MITT ? cel_leather(dye,clamp(light,0.,1.)) : brush(dye,clamp(light,0.,1.));
+        c=role==PAD||role==MITT ? cel_leather(dye,clamp(light,0.,1.)) : real ? flesh(dye,light) : brush(dye,clamp(light,0.,1.));
         c=mix(c,ink.rgb*clamp(.62+.45*light,.6,1.),ink.a);
         // A keyline inside the form where it turns away.
         c=mix(c,NAVY,.42*smoothstep(.28,.10,abs(n.z))*(role==WOOD||role==VISOR ? 0. : 1.));

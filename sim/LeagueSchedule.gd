@@ -176,13 +176,11 @@ static func generate_schedule(teams: Array, conf: int, div: int, cgames: int, dg
 		return {"ok": false, "error": msg, "fixtures": [], "games": 0, "assignment": {}, "notes": []}
 	var seen := {}
 	for t in teams:
-		if not (t is int) or t < 0 or t > 25 or seen.has(t):
+		if not (t is int) or t < 0 or t >= League.MAX_TEAMS or seen.has(t):
 			return fail.call("invalid team list")
 		seen[t] = true
 	if teams.size() < 2:
 		return fail.call("need at least two teams")
-	if teams.size() > 26:
-		return fail.call("too many teams")
 	var cfgs := [["conferences", conf, 1, 2], ["divisions", div, 1, 8],
 		["conference games", cgames, 1, 8], ["division games", dgames, 1, 8],
 		["cross-conference games", xgames, 1, 8]]

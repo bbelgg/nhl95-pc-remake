@@ -223,6 +223,14 @@ export const browse = async (out, flags = []) => {
 			if (url !== 'about:blank') await page.go(url);
 			return page;
 		};
+		// a tab that a page has opened by itself, by a part of its address
+		browser.opened = async (part, seconds = 10) => {
+			const { targetId } = await until(async () => (await browser.all.send('Target.getTargets')).result.targetInfos.find((t) => t.type === 'page' && t.url.includes(part)), seconds, 'a tab with ' + part);
+			const page = await attach(`ws://${devtools}/devtools/page/${targetId}`, out);
+			pages.add(page);
+			page.go = (to) => page.send('Page.navigate', { url: to });
+			return page;
+		};
 		// the page of another visitor: nothing is shared with the others
 		browser.visitor = async ({ width = 1280, height = 760, ...options } = {}) => {
 			const { browserContextId } = (await browser.all.send('Target.createBrowserContext')).result;

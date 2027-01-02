@@ -39,18 +39,23 @@ static func refresh() -> void:
 static func _find(called: String, team, part := "file") -> Array:
 	var name := called.to_lower()
 	var pack: RosterPacks.Pack = RosterPacks.of(team.roster_set) if team != null else null
+	var books := HdAssets.looks(pack, "faces") if pack != null or (team != null and team.roster_set == RosterSets.ORIGINAL) else []
+	var code: String = team.abbrev.strip_edges() if team != null else ""
 	if pack != null:
 		var places := HdAssets.pictures(pack, "faces")
-		var place: String = places[0] if FileAccess.file_exists(places[0] + "/faces.json") else places[1]
+		books.append(places[0] if FileAccess.file_exists(places[0] + "/faces.json") else places[1])
+		code = pack.teams[team.source].code if team.source >= 0 and team.source < pack.teams.size() else ""
+	for place: String in books:
 		if not _packs.has(place):
 			_packs[place] = _read(place)
-		var code: String = pack.teams[team.source].code if team.source >= 0 and team.source < pack.teams.size() else ""
 		for key in ["%s (%s)" % [name, code.to_lower()], name]:
 			var own = _packs[place].get(key)
 			if not own is Dictionary:
 				continue
 			if picture(str(own.get(part)), place) != null:
 				return [own, place]
+			if own.get("none") == true:      # taken out of the pack: no general one in its place
+				return [{}, ""]
 			# He is this man. With only a photo here he keeps his general face, unless the pack has two of his name.
 			if picture(str(own.get("photo" if part == "file" else "file")), place) != null and (part == "photo" or key != name):
 				return [{}, ""]

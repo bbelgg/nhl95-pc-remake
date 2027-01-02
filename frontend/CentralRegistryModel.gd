@@ -420,6 +420,14 @@ class SetData extends RefCounted:
 			and player.last == Database.cstring(key_bytes, key + 0x13, 16) \
 			and player.goalie == (key_bytes[key + 2] == GOALIE_POSITION)
 
+	## The team that has the player, or FREE_AGENT. By the teams' lists: in some packs the players' own records all name team 0
+	func team_of(player_key: int) -> int:
+		if (files["KEY"] as PackedByteArray)[player_key] != FREE_AGENT:
+			for team_index in team_count:
+				if _find_team_slot(team_index, player_key) >= 0:
+					return team_index
+		return (files["KEY"] as PackedByteArray)[player_key]
+
 	func _find_team_slot(team_index: int, player_key: int) -> int:
 		for slot in 28:
 			if _team_slot(team_index, slot) == player_key:
@@ -600,7 +608,7 @@ class PlayerEdit extends RefCounted:
 		if key_bytes[key] == CentralRegistryModel.TOMBSTONE:
 			error = "That player has been deleted."
 			return
-		team_index = key_bytes[key]
+		team_index = data.team_of(key)
 		free_agent = team_index == FREE_AGENT
 		if not free_agent and team_index >= data.team_count:
 			error = "The player record refers to an unknown team."
@@ -695,7 +703,7 @@ class PlayerEdit extends RefCounted:
 			return "The player record is not in this roster database."
 		if key_bytes[key] == CentralRegistryModel.TOMBSTONE:
 			return "That player has been deleted."
-		if key_bytes[key] != team_index:
+		if data.team_of(key) != team_index:
 			return "The player record's team changed; reopen the player."
 		var first_changed: bool = first != str(_original["first"])
 		var last_changed: bool = last != str(_original["last"])

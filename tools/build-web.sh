@@ -50,12 +50,14 @@ grep -q 'data-stun="' "$out/index.html" || { echo "The page has no place for dat
 if [ -n "$stun" ]; then
 	sed "s/data-stun=\"[^\"]*\"/data-stun=\"${stun#none}\"/" "$out/index.html" > "$out/index.new" && mv "$out/index.new" "$out/index.html"
 fi
+# the league maker, a page of its own: <site>/maker/index.html
+"$root/tools/build-maker.sh" "$out/maker" >/dev/null
 # the pictures of the HD graphics, which the page fetches by itself: already compressed (docs/HD.md)
 python3 "$root/tools/web/pack-hd.py"
 cp -Rc "$root/build/hd-web/site" "$out/hd" 2>/dev/null || cp -R "$root/build/hd-web/site" "$out/hd"
 # precompressed copies for the server (tools/serve-web.py sends them when the browser accepts them);
 # NHL95_WEB_QUICK=1 leaves them out, for a local test
-[ "${NHL95_WEB_QUICK:-0}" = 1 ] || printf '%s\0' "$out"/*.wasm "$out"/*.pck "$out"/*.js "$out"/gamefiles/* | xargs -0 -n 1 -P 4 sh -c \
+[ "${NHL95_WEB_QUICK:-0}" = 1 ] || printf '%s\0' "$out"/*.wasm "$out"/*.pck "$out"/*.js "$out"/gamefiles/* $(ls "$out"/maker/finder/*.* 2>/dev/null) | xargs -0 -n 1 -P 4 sh -c \
 	'gzip -9 -k -f "$1" && if command -v brotli >/dev/null; then brotli -q 11 -f -k "$1"; fi' sh
 "$root/tools/web/version.sh" write "$out/version.json" "$state"
 echo "Built: $out ($([ "$online" = 1 ] && echo with || echo without) Online)"

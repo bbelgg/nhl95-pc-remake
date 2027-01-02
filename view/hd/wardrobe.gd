@@ -18,6 +18,9 @@ static func pick(team: int, roster_set: int, jersey: int) -> Array:
         # clubs have a new kit in today's NHL, which reads most old ones from the
         # other side.
         var old: String = names[look[0]]
+        if pack and pack.format == RosterPacks.READABLE:
+            # these go by the team's own code throughout
+            return [name, jersey, logo] if Recipes.has(name) else [old, jersey if look[1] < names.size() else 1 - jersey, logo]
         name = pack.tag + ":" + old if pack else old
         logo = name.replace(":", "-") if pack else ""
         if Recipes.has(name):

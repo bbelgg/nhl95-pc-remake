@@ -479,7 +479,7 @@ func _say_score(from_period: int, to_period: int, recs: Array) -> void:
 	for rec: PackedByteArray in recs:
 		if rec[0] == 1 and rec[1] < 2:
 			goals[rec[1]] += 1
-	if p < 7 and goals[0] == goals[1] and Session.game_number >= League.SEASON_GAMES:
+	if p < 7 and goals[0] == goals[1] and Session.original_game() >= League.SEASON_GAMES:
 		fe.say_clip(Speech.period_score(p - 3, true, false))
 	else:
 		fe.say_clip(Speech.period_score(0, true, false))

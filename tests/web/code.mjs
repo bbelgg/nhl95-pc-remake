@@ -151,7 +151,6 @@ const run = {
 		const down = async (page, n) => { for (let i = 0; i < n; i++) await page.key('ArrowDown', 40, { after: 250 }); };
 		await Promise.all(both.map((p) => until(() => p.peek(`document.getElementById('status').hidden`), 60, 'the game')));
 		await sleep(3000);
-		await Promise.all(both.map((p) => p.key('Escape', 27, { after: 700 })));      // the HD offer
 		await a.shot('1-menu');
 		await Promise.all(both.map(async (p) => { await down(p, 2); await enter(p, 1500); }));
 		await a.shot('2-page');

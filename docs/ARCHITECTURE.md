@@ -40,16 +40,17 @@ gameplay settings live in `sim/MatchSettings.gd`, not in the front end's
 | `audio/` | The sound drivers of HOCKEY.EXE: FM (OPL2, in GDScript or the native `native/opl2` GDExtension), Sound Blaster DAC, MT-32, PC speaker, the music sequencer. |
 | `data/` | `Tables.gd` over `data/tables.json` and `data/exe_data.bin` (both extracted locally by setup, never committed). |
 | `hd/` | The art of the HD graphics and what the 3D players are made of ([hd/README.md](../hd/README.md)). |
+| `maker/` | The league maker, a web page of its own ([plan](PACK-MAKER-PLAN.md)): `core/` reads, checks and writes packs and knows nothing of the page, `page/` is what is seen. `sample/`: an invented roster pack to copy ([PACKS.md](PACKS.md#format-2)). Beside the game in the browser build (`tools/build-maker.sh`), not in the game itself. |
 | `private/` | Not in this repository: roster packs, logos, faces, goalies' masks ([PACKS.md](PACKS.md)). |
 | `sim/` | The match simulation and the league model. See below. |
-| `rosters/` | Roster sets: `RosterPacks` reads the packs, `PackInstall` brings and removes the player's own, and `RosterSets` puts them beside NHL 94-95. Imports (noseweb CSVs, the Roster Tool format), jersey palettes, and `RosterStore` (where the five roster database files are resolved and saved). |
+| `rosters/` | Roster sets: `RosterPacks` reads the packs, `PackBuild` makes the databases of one that has readable files, `PackInstall` brings and removes the player's own, `PackParcel` packs one for another player, `RosterSets` puts them beside NHL 94-95, and `GuestTeam` is one team as text for an online match. Imports (noseweb CSVs, the Roster Tool format), jersey palettes, and `RosterStore` (where the five roster database files are resolved and saved). |
 | `ui/` | The EA library's 640x480 frame buffer (`Screen8`), its input queue and menu loop (`Ui`), the original menu records (`Menus`), shared menu input mapping. |
 | `frontend/` | Every screen outside the match: the front menu, the original desk menus, leagues, the Central Registry, statistics, line editors, the in-game menus. |
 | `view/` | Godot scenes and nodes: `App` (front end or match), `Main` (the match loop and drawing), HUD, pause screen, replay controls. `view/hd/` is the HD look. See below. |
 | `native/opl2/` | C++ source of the OPL2 GDExtension; prebuilt libraries in `native/bin/`. |
 | `tests/` | The test runner and suites (see Tests). |
 | `tools/` | Setup, build and test scripts, extraction tools. |
-| `docs/` | This file, [ENVIRONMENT.md](ENVIRONMENT.md) (every environment variable) and plans, such as [PACKS-PLAN.md](PACKS-PLAN.md) (packs made by players, not started). |
+| `docs/` | This file, [ENVIRONMENT.md](ENVIRONMENT.md) (every environment variable) and plans, such as [PACKS-PLAN.md](PACKS-PLAN.md) (packs made by players). |
 
 ## The match (`sim/`)
 
@@ -115,7 +116,7 @@ nothing on one machine alone may change it. `SimDigest` finds a difference.
 |---|---|
 | `LobbyClient.gd` | Rooms, seats and ready marks; `GAME_VERSION`. |
 | `MatchRoute.gd` | Whether a room's match goes through the server or directly. |
-| `NetSession.gd`, `DirectSession.gd` over `DirectLink.gd` | A match's connection: the server's relay, or WebRTC between two browsers. `CodeLink.gd` sets the latter up with codes (`LinkCode.gd`) that people pass on, without a lobby, and `CodeRoom.gd` with `CodeRoute.gd` is the room of those two. `CodeExchange.gd` shows the codes on the page's own panel, for `frontend/FriendScreen.gd`, "Play a friend" ([CODE-PLAY-PLAN.md](CODE-PLAY-PLAN.md)). |
+| `NetSession.gd`, `DirectSession.gd` over `DirectLink.gd` | A match's connection: the server's relay, or WebRTC between two browsers. `CodeLink.gd` sets the latter up with codes (`LinkCode.gd`) that people pass on, without a lobby, and `CodeRoom.gd` with `CodeRoute.gd` is the room of those two. `CodeExchange.gd` shows the codes on the page's own panel, for `frontend/FriendScreen.gd`, "Play a friend" ([CODE-PLAY-PLAN.md](CODE-PLAY-PLAN.md)). `PackShare.gd` sends a roster pack over the same connection ([ONLINE-PACKS-PLAN.md](ONLINE-PACKS-PLAN.md)). |
 | `Wire.gd` | The messages. |
 | `Authority.gd` | Seals the rows of input: on the match server, or at the room's creator in a direct match. |
 | `NetClient.gd`, `Rollback.gd`, `MatchSnapshot.gd` | A player's side: his own steps at once, corrected when the sealed rows differ. |

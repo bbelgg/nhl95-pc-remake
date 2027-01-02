@@ -8,8 +8,9 @@ extends RefCounted
 ## people the creator can start only when the other is ready, and both see a short countdown.
 ## Beside them, the same for both players: who sits where with which team (the room's creator
 ## plays the home team) and what each has chosen for itself (seats()), and the creator's match
-## settings. When the server starts the match the front menu plays it (FrontMenu.open_online) and
-## comes back here.
+## settings. A friend's roster pack that is not here can be had straight from the friend's browser
+## (PackShare): "Get ...". When the server starts the match the front menu plays it
+## (FrontMenu.open_online) and comes back here.
 
 var lobby: LobbyClient
 var choice: Dictionary             # the match setup a created room asks for (FrontMenu.online_choice)
@@ -42,6 +43,12 @@ var _mine_sent: Dictionary = {}
 var _cpu_sent: Dictionary = {}
 var _mine_ms := 0
 var _cpu_ms := 0
+var gives := true                  # the other one may have the pack this player plays with (PackShare.gives)
+var _pack_state := ""              # of PackShare, as last seen
+var _pack_note := ""               # why the last one did not come
+var _packs_came := false           # one was installed, and the menus do not know yet
+var _no_way := false               # the browsers found no way to each other, or the other one does not look for any
+var _try_until := -1               # with two in the room: when a try of a way must have begun, -1: there are not two
 var _room := ""                    # the room mine and cpu are for
 var _seat := -1                    # the seat in it they are for
 var _side := -1                    # which of `own` this player brought into the room
@@ -50,6 +57,7 @@ var _teams := {}                   # roster set -> FrontMenu.team_list
 var _sel_key := ""                 # what the selected row does: it keeps the selection when rows come and go
 
 const SEND_MS := 250               # a held key changes the team faster than the lobby should hear
+const NO_WAY_MS := 10000           # with two in the room and no try of a direct way: the other one plays another way
 const RESEND_MS := 2000            # the room still shows another value: the message was refused or lost
 const COUNTDOWN_MS := 3000         # from the creator's Start to the start, with two people
 const LINK_NOTE := "Invite link copied. It works for players who have an invite to the game."
@@ -118,6 +126,7 @@ func rows() -> Array:
 		out.append(_value("Computer's roster set", RosterSets.roster_set_name(c["set"]), "cpu_set"))
 		out.append(_value("Computer's team", _team_name(c), "cpu_team"))
 		out.append(_jersey_row("Computer's jersey", c, "cpu_jersey"))
+	out.append_array(_pack_rows())
 	if route.link != null and lobby.seated() >= 2 and not lobby.by_code:
 		out.append(_way_row())
 	if link_base != "" and lobby.seated() < 2:
@@ -139,6 +148,133 @@ func _jersey_row(label: String, p: Dictionary, action: String) -> Dictionary:
 
 func _way_row() -> Dictionary:
 	return _value("Always use the server", "On" if route.server_only else "Off", "way")
+
+# the roster packs of the two (PackShare) --------------------------------------------------------
+
+## what the two browsers give each other, null without a connection between them
+func _share() -> PackShare:
+	return route.link.packs if route.link != null and route.wanted() and route.link.packs.is_open() else null
+
+## the pack of this player's team, when it is one that can be given
+func _my_pack() -> RosterPacks.Pack:
+	var pack := RosterPacks.of(mine["set"]) if not mine.is_empty() else null
+	return pack if PackShare.can_give(pack) else null
+
+static func _pack_here(id: String) -> RosterPacks.Pack:
+	for pack: RosterPacks.Pack in RosterPacks.all().values():
+		if pack.id.to_lower() == id.to_lower():
+			return pack
+	return null
+
+## the other player's pack when this game does not have it, or not in that version: PackShare.there. Else {}
+func _new_pack() -> Dictionary:
+	var share := _share()
+	if share == null or share.there.get("id", "") == "":
+		return {}
+	var here := _pack_here(share.there.id)
+	if here == null:
+		return share.there
+	# one that came with the game gives way only to a newer one (PackInstall)
+	var newer: bool = share.there.version > here.version
+	return share.there if newer or (here.digest != share.there.digest and PackInstall.is_own(here)) else {}
+
+func _pack_rows() -> Array:
+	if lobby.seated() < 2:
+		return []
+	var out := []
+	var share := _share()
+	var new := _new_pack()
+	var r := {}
+	if share != null and share.state in ["asked", "coming", "installing"]:
+		r = _row("Getting %s" % (share.name if share.name != "" else str(new.get("name", "the roster pack"))), "get")
+		r["value"] = {"asked": "Waiting", "installing": "Installing"}.get(share.state, "%d%%" % floori(share.through * 100.0))
+		r["bar"] = share.through
+	elif not new.is_empty():
+		r = _row("Get %s from %s" % [new.name, _other_name()], "get")
+		r["value"] = "version %d, %s" % [new.version, _size(new.bytes)]
+	else:
+		# its team is here only as it came along with the player
+		var team := lobby.pick_at(1 - lobby.my_slot(), _dbs)
+		var guest := GuestTeam.of(int(team.get("set", -1)))
+		if guest != null and (share.there.get("kept", false) if share != null else route.link == null or route.server_only or _no_way):
+			r = _row("Get %s" % guest.name, "get", null, false)
+			r["value"] = "%s keeps it" % _other_name() if share != null else "Needs a direct connection"
+	if not r.is_empty():
+		out.append(r)
+	if share != null and _my_pack() != null:
+		var going := share.giving.is_empty()
+		out.append(_value("My pack: my friend can get it", ("On" if gives else "Off") if going else "Sending, %d%%" % share.giving.told, "give"))
+	return out
+
+static func _size(bytes: int) -> String:
+	return "%d MB" % roundi(bytes / 1e6) if bytes >= 950000 else "under 1 MB"
+
+## what the selected row of a pack does
+func _pack_help(action: String) -> String:
+	if action == "give":
+		return ("On: %s can get %s from your browser, all its teams, logos and faces." if gives
+			else "Off: %s can play against your team, but does not get %s.") % [_other_name(), _my_pack().name]
+	if _share().state in ["asked", "coming", "installing"]:
+		return "Press again to stop. During a match it waits, and goes on afterwards."
+	var new := _new_pack()
+	var here := _pack_here(new.id)
+	if here == null:
+		return "All its teams, logos and faces, straight from %s. You keep it, also for playing offline." % _other_name()
+	return "It takes the place of your %s, version %d%s. Leagues go on with the players they have." % [here.name, here.version,
+		", and of your changes to it in the Central Registry" if RosterSets.Store.is_edited(here.number) else ""]
+
+const NOT_COME := {
+	"gone": "it is no longer offered.", "connection": "the connection broke. Nothing of it was kept.",
+	"big": "it is too large.", "damaged": "it came damaged. Try again.",
+	"space": "it could not be saved. The storage may be full.", "number": "it has the same set number as a pack that you have.",
+}
+
+## once a frame: says what may be had here, and sees what has come
+func _work_packs() -> void:
+	if route.link == null:
+		return
+	var share := route.link.packs
+	var pack := _my_pack()
+	share.kept = pack != null and not gives
+	if not gives:
+		share.offered = ""
+	elif share.giving.is_empty():      # (what is on its way goes on when its owner looks at another team)
+		share.offered = pack.id if pack != null else ""
+	if route.link.is_open():
+		_no_way = false
+	elif route.link.state == "failed":
+		_no_way = true
+	if lobby.seated() < 2:
+		_try_until = -1
+	elif _try_until < 0:
+		_try_until = Time.get_ticks_msec() + NO_WAY_MS
+	elif route.link.state == "idle" and Time.get_ticks_msec() > _try_until:
+		_no_way = true                 # (the desktop game, or "Always use the server")
+	if share.state == _pack_state:
+		return
+	_pack_state = share.state
+	if share.state == "failed":
+		_pack_note = "%s: %s" % [share.name if share.name != "" else "The roster pack", NOT_COME.get(share.why, "it cannot be used here.")]
+	elif share.state == "done":
+		_packs_came = true
+		_dbs = {}
+		_teams = {}
+		_mine_sent = {}                # (told anew: it may be of the pack that was replaced)
+		if not mine.is_empty():
+			var now := _valid(mine["set"], mine["team"], mine["jersey"])
+			mine = now if not now.is_empty() else _valid(RosterSets.ORIGINAL, mine["team"], mine["jersey"])
+		note = "%s is here. Its teams are in My roster set." % share.name
+		if _sel_key.begins_with("get "):
+			_sel_key = _key({"action": "my_set", "arg": null})
+
+## true once after a pack came: the menus have to read the packs anew
+func packs_came() -> bool:
+	var came := _packs_came
+	_packs_came = false
+	return came
+
+func _installs() -> bool:
+	return route.link != null and route.link.packs.state == "installing"
 
 ## what the way means for a player, told before there is any connection
 func _way_note() -> String:
@@ -201,6 +337,8 @@ func _told() -> String:
 	var r := rows()
 	if sel >= 0 and sel < r.size() and r[sel].action == "way":
 		return WAY_ON if route.server_only else WAY_OFF
+	if sel >= 0 and sel < r.size() and r[sel].enabled and r[sel].action in ["get", "give"]:
+		return _pack_note if _pack_note != "" and r[sel].action == "get" else _pack_help(r[sel].action)
 	var waits := ""
 	if _team_missing():
 		waits = MISSING
@@ -214,9 +352,9 @@ func _told() -> String:
 	var kits := seats()
 	if note == "" and KitPreview.alike(kits[0][4], kits[1][4]):
 		return ("%s %s" % [ALIKE, waits]).strip_edges()
-	return ("%s %s" % [note, waits]).strip_edges()
+	return ("%s %s" % [note if _pack_note == "" else _pack_note, waits]).strip_edges()
 
-const MISSING := "Your game does not have the roster set of one of the teams. Reload the page or choose another team."
+static var MISSING := "Your game does not have the roster set of one of the teams. %s or choose another team." % ("Reload the page" if OS.has_feature("web") else "Update the game")
 
 ## a team of the room is not in this game (OnlineMatch.missing_team)
 func _team_missing() -> bool:
@@ -248,7 +386,10 @@ func seats() -> Array:
 		var who := "Waiting for a player" if s.is_empty() else str(s.get("display_name", "?"))
 		if bool(s.get("ready", false)) and str(s.get("player_id", "")) != str(lobby.room.get("host_player_id", "")):
 			who += " - ready"
-		var text := "A team your game does not have" if OnlineMatch.missing_team(k, config, s, _dbs) else _pick_text(pick)
+		var text := _pick_text(pick)
+		if OnlineMatch.missing_team(k, config, s, _dbs):
+			var id := OnlineMatch.missing_pack(k, lobby.room_choice(), s)
+			text = "A team your game does not have" if id == "" else "Needs the roster pack %s" % id
 		out.append([["Home", "Away"][k], who, text, _own_text(pick),
 			[pick["team"], pick["set"], pick["jersey"]]])
 	return out
@@ -299,6 +440,9 @@ func _paint_room(on: MenuPaint) -> void:
 	on._rect(X - 16, top - 16, W + 32, r.size() * pitch_y + 32, MenuPaint.PANEL)
 	for i in r.size():
 		on._row(r[i], i, X, top + i * pitch_y, W, pitch_y, BODY, i == sel)
+		if r[i].has("bar"):
+			on._rect(X + 24, top + (i + 1) * pitch_y - 9, W - 48, 4, MenuPaint.SOFT)
+			on._rect(X + 24, top + (i + 1) * pitch_y - 9, roundi((W - 48) * r[i]["bar"]), 4, MenuView.RED_INK if i == sel else MenuView.AMBER)
 	var told := _told()
 	if told != "":
 		var y: int = at["note"]
@@ -419,6 +563,11 @@ func _cpu_pick() -> Dictionary:
 		return cpu
 	return _side_pick(OnlineMatch.config(lobby.room_choice()), 1 - lobby.my_slot())
 
+## the same to choose another one from: not a team that only came with a player who has left (GuestTeam)
+func _cpu_own() -> Dictionary:
+	var p := _cpu_pick()
+	return p if p["set"] < GuestTeam.FIRST else _valid(RosterSets.ORIGINAL, p["team"], p["jersey"])
+
 ## Left/Right on the selected row
 func change(dir: int) -> void:
 	var r := rows()
@@ -430,15 +579,18 @@ func change(dir: int) -> void:
 		"my_team":
 			mine = _step_team(mine, dir)
 		"cpu_set":
-			cpu = _step_set(_cpu_pick(), dir)
+			cpu = _step_set(_cpu_own(), dir)
 		"cpu_team":
-			cpu = _step_team(_cpu_pick(), dir)
+			cpu = _step_team(_cpu_own(), dir)
 		"my_jersey":
 			mine = _other_jersey(mine)
 		"cpu_jersey":
-			cpu = _other_jersey(_cpu_pick())
+			cpu = _other_jersey(_cpu_own())
 		"way":
 			route.choose(not route.server_only, name_path)
+		"give":
+			gives = not gives
+			PackShare.let(gives, name_path)
 
 static func _other_jersey(p: Dictionary) -> Dictionary:
 	return {"set": p["set"], "team": p["team"], "jersey": 1 - int(p["jersey"])}
@@ -477,13 +629,16 @@ func _enter_room() -> void:
 	cpu = {}
 	_mine_sent = {}
 	_cpu_sent = {}
+	_pack_note = ""
+	_no_way = false
+	_try_until = -1
 	_reset_ready()
 	if lobby.lobby_id != "":
 		var k := lobby.my_slot()
 		if k != 0 and k != 1:
 			return                       # the room has not told our seat yet
 		var p := _side_pick(OnlineMatch.config(choice), k)
-		mine = _valid(p["set"] if RosterSets.is_known(p["set"]) else RosterSets.ORIGINAL, p["team"], p["jersey"])
+		mine = _valid(p["set"] if p["set"] in RosterSets.installed() else RosterSets.ORIGINAL, p["team"], p["jersey"])
 		_seat = k
 		_side = k
 	_room = lobby.lobby_id
@@ -518,10 +673,7 @@ func _send_due(ms: int, now := false) -> void:
 		if _due(cpu, _side_pick(OnlineMatch.config(c), k), _cpu_sent, ms - _cpu_ms, now):
 			_cpu_sent = cpu
 			_cpu_ms = ms
-			c = c.duplicate()
-			c["set_" + OnlineMatch.SIDES[k]] = cpu["set"]
-			c[OnlineMatch.SIDES[k]] = cpu["team"]
-			c["jersey_" + OnlineMatch.SIDES[k]] = cpu["jersey"]
+			c = OnlineMatch.put_team(c, k, cpu)
 			# this player's own settings for the away team go with that team only
 			c.erase("cpu")
 			if k == 1 and own.size() > 1 and OnlineMatch.same_team(own[1], cpu):
@@ -598,8 +750,16 @@ func confirm() -> bool:
 	if sel < 0 or sel >= r.size() or not r[sel].enabled:
 		return false
 	note = ""
+	_pack_note = ""
 	match str(r[sel].action):
-		"my_set", "my_team", "my_jersey", "cpu_set", "cpu_team", "cpu_jersey", "way":
+		"get":
+			if _share().state in ["asked", "coming"]:
+				_share().stop()
+			elif _share().state != "installing":
+				_pack_state = ""
+				_share().ask(_new_pack().id)
+			return false
+		"my_set", "my_team", "my_jersey", "cpu_set", "cpu_team", "cpu_jersey", "way", "give":
 			change(1)
 			return false
 		"back":
@@ -685,6 +845,7 @@ func poll() -> bool:
 		join_wanted = ""
 	route.poll(now)
 	_enter_room()
+	_work_packs()
 	_send_due(Time.get_ticks_msec())
 	_keep_host(Time.get_ticks_msec())
 	_tell_direct()
@@ -696,7 +857,8 @@ func poll() -> bool:
 		lobby.start()
 	_keep_selection()
 	_offer_start()
-	return not lobby.ticket.is_empty() or lobby.direct_launch
+	# (a match does not begin while the packs are read anew: a part of a second)
+	return (not lobby.ticket.is_empty() or lobby.direct_launch) and not _installs()
 
 ## the creator: the room waits with the host the way needs, also after a match on the server
 func _keep_host(ms: int) -> void:
@@ -803,6 +965,11 @@ func came_back(r: int, why: String, direct: bool, alone: bool) -> void:
 	note = {1: "The match is over.", 2: "You left the match.",
 		4: "The announcer's sound file has not loaded, and a match needs it. Try again in a moment."}.get(r,
 		why + "." if why != "" else "The match ended.")
+
+## a pack that is all here is installed before the page is left
+func settled() -> bool:
+	_work_packs()
+	return not _installs()
 
 func close() -> void:
 	route.close()

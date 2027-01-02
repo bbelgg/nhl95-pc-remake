@@ -352,12 +352,13 @@ func scouting_report_screen(home: int, away: int) -> int:
 	fe.play_loop("scouting")
 	# the announcer: tonight's game (say_game_intro), in the play-offs the game of the series
 	# (say_playoff_game_intro)
-	if Session.game_number < League.SEASON_GAMES:
+	if Session.original_game() < League.SEASON_GAMES:
 		var all_stars: bool = p["said"][0] in ["ASE", "ASW"]
 		fe.say(Speech.game_intro(p["said"][0], p["said"][1], Tables.team_abbrev[0xc] if all_stars else ""))
 	else:
-		fe.say(Speech.playoff_game_intro(p["said"][0], p["said"][1], (Session.game_number - League.SEASON_GAMES) % 7 + 1,
-			Speech.playoff_conference(home, away), Speech.playoff_game_round(Session.game_number)))
+		var said: Array = Session.league.round_said(Session.game_number, home, away)
+		fe.say(Speech.playoff_game_intro(p["said"][0], p["said"][1], (Session.original_game() - League.SEASON_GAMES) % 7 + 1,
+			said[0], said[1]))
 	var sel := 0
 	var act = ""
 	fe.sheet.open(PhotoBg.GEM_PAUSE)
@@ -593,6 +594,10 @@ static func saved_looks(m: Node) -> Dictionary:
 		out[n] = m.get(n)
 	for side in ["home", "away"]:
 		out["pack_" + side] = RosterPacks.digest(int(out["set_" + side]))
+		# players that were changed in the Central Registry go along: the game goes on with them, whatever is changed later
+		var db = m.config.get("db_" + side)
+		if db is Database and db.edited:
+			out["teams_" + side] = [db.teams_db, db.key_db, db.att_db]
 	return out
 
 ## save_game_dialog (0x85d6c): the name of the saved game (8 letters and digits); an empty one is asked
@@ -623,9 +628,21 @@ static func pack_problem(opts: Dictionary) -> Array:
 			return ["This saved game needs the roster pack %s." % RosterSets.roster_set_name(s), "It has been kept."]
 		# (a game saved before 2027 does not say which version it had)
 		var had := str(opts.get("pack_" + side, ""))
-		if had != "" and RosterSets.is_known(s) and had != RosterPacks.digest(s):
+		if not opts.has("teams_" + side) and had != "" and RosterSets.is_known(s) and had != RosterPacks.digest(s):
 			return ["This saved game had other players:", "another version of %s." % RosterSets.roster_set_name(s), "It has been kept."]
 	return []
+
+## the teams that a saved game was played with
+static func saved_database(opts: Dictionary, side: String) -> Database:
+	var s := int(opts.get("set_" + side, 0))
+	var own = opts.get("teams_" + side)
+	if own is Array and own.size() == 3 and own.all(func(b) -> bool: return b is PackedByteArray):
+		var db := Database.open(own[0], own[1], own[2])
+		if db != null:
+			db.roster_set = s
+			db.edited = true
+		return db
+	return RosterSets.pack_database(s) if RosterSets.is_generated_index(s) else RosterSets.exhibition_database(s)
 
 ## A saved exhibition (NAME.NHL) continued. Its file goes only when the game has been played to the
 ## end: who leaves again, or whose browser closes, has it as it was, and saving it once more replaces
@@ -638,8 +655,7 @@ func continue_exhibition(name: String) -> void:
 	if why.is_empty() and data.has("opts"):
 		why = pack_problem(data["opts"])
 	if why.is_empty() and data.has("opts"):
-		opts = {"db_home": RosterSets.exhibition_database(int(data["opts"].get("set_home", 0))),
-			"db_away": RosterSets.exhibition_database(int(data["opts"].get("set_away", 0)))}
+		opts = {"db_home": saved_database(data["opts"], "home"), "db_away": saved_database(data["opts"], "away")}
 		if opts["db_home"] == null or opts["db_away"] == null:
 			why = ["The teams of this saved game are not here.", "It has been kept."]
 	if not why.is_empty():

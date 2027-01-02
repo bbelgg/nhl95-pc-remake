@@ -928,13 +928,13 @@ func _lg_player_name(l: League, t: int, r: int) -> String:
 	return Database.cstring(l.file("KEY"), k + 0x13, 16)
 
 ## schedule rows for one tab in schedule order (played games carry scores).
-## `playoffs` reads the play-off region (SCHEDULE index >= SEASON_GAMES) so the
+## `playoffs` reads the play-off region (SCHEDULE index >= season_games()) so the
 ## two schedules are never mixed; the regular season reads the Custom fixtures.
 func _sched_page_rows(l: League, team: int, tab: int, playoffs := false) -> Array:
 	var out: Array = []
 	var n := 0
-	var first := League.SEASON_GAMES if playoffs else 0
-	var last := League.ALL_GAMES if playoffs else l.custom_game_count()
+	var first := l.season_games() if playoffs else 0
+	var last := l.all_games() if playoffs else l.custom_game_count()
 	for i in range(first, last):
 		var r := l.game(i)
 		if r[0] == 0xff or r[2] == 0xff or r[3] == 0xff:
@@ -994,7 +994,7 @@ func playoff_bracket(l: League) -> Dictionary:
 			var sides := []
 			for i in 2:
 				var t: int = po[s * 42 + 2 + i]
-				var there := t <= 25
+				var there := t < League.MAX_TEAMS
 				sides.append({"name": _lg_team_full_name(l, t) if there else ("Bye" if r == 0 else ""),
 					"seed": str(quals.find(t) + 1) if quals.has(t) else "", "wins": str(wins[i]) if there else "",
 					"won": there and win == t})

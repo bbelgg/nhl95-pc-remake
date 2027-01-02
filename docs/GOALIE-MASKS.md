@@ -20,6 +20,15 @@ your own pack, like faces. Without a mask of his own a goalie has the plain one 
 
 Most of the work is looking: finding the right season's photo and reading the points. The computer's part is seconds for each mask.
 
+## In the league maker
+
+The [league maker](PACK-MAKER-PLAN.md) does steps 3 to 5 without commands: *Faces and masks*, *Goalies*, *Make a mask*. Choose a photo and draw a box around the mask. The points are
+then near their places and the colors are guessed; drag the points until the yellow ring lies on the cage. *Draw around the mask* is `outline`, *Leave a part out* is `skip`. The same points and colors give the same
+picture as the tool (`maker/core/mask.js`; `tests/maker/game.mjs` compares them). A plain mask in one color, or a helmet with a cage, needs no photo.
+
+A pack that is opened with its `recipe.json` has the points and colors of its masks there. Choose the photo they belong to, by its name in the recipe, and go on. The photos stay in
+the browser and in *Save to go on later*, never in the pack.
+
 ## The files
 
 `masks/` in the [roster pack](PACKS.md), or `private/masks/` for NHL 1994-95:
@@ -230,4 +239,4 @@ Where a goalie had two in one season:
 | [GOALIE-MASKS-PLAN.md](GOALIE-MASKS-PLAN.md) | Why it was done this way, what was measured, who would be next |
 | [PACKS.md](PACKS.md), [HD.md](HD.md) | `masks/` in a roster pack, and how the browser gets it |
 | [GET-MORE.md](GET-MORE.md), [MAKE-A-SEASON.md](MAKE-A-SEASON.md) | Faces, logos and colors, and a whole season from nothing |
-| [PACK-MAKER-PLAN.md](PACK-MAKER-PLAN.md) | The planned web page, where masks are made without commands: same points, same colors, same result |
+| [PACK-MAKER-PLAN.md](PACK-MAKER-PLAN.md) | The web page where masks are made without commands |

@@ -119,6 +119,16 @@ func direct_link_tests() -> void:
 		return
 	print("direct link: messages, their limits and pings")
 
+class _ClosingChannel extends WebRTCDataChannelExtension:
+	var asked := 0
+	func _poll() -> Error:
+		return OK
+	func _get_ready_state() -> WebRTCDataChannel.ChannelState:
+		return WebRTCDataChannel.STATE_CLOSING
+	func _get_available_packet_count() -> int:
+		asked += 1
+		return 1 if asked < 20 else 0      # (the engine's never ends)
+
 ## the codes of "Play a friend with a code" (LinkCode), and which paste CodeLink refuses with which words. (The
 ## connection needs two browsers: tests/web/code.mjs)
 func link_code_tests() -> void:
@@ -200,6 +210,15 @@ func link_code_tests() -> void:
 	said.append(link.take(LinkCode.write(1, 5, version, firefox, [seen]), 0.0))
 	if said != ["none", "cut", "own", "invite", "other", "newer", "older", "reply"] or not said.all(func(w): return CodeLink.WRONG.has(w)):
 		fail("code link: wrong pastes are told as %s" % str(said))
+		return
+	# a room's channel that closes still counts its words, and gives none of them
+	var closing := _ClosingChannel.new()
+	link._room = closing
+	link.state = "answered"
+	link.poll(0.0)
+	link._room = null
+	if not link.heard.is_empty() or closing.asked > 1:
+		fail("code link: a closing channel was asked %d times and gave %s" % [closing.asked, link.heard])
 		return
 	print("link code: %d characters; damage, other versions and foreign lines refused" % code.length())
 
@@ -1173,6 +1192,41 @@ func _machine_sim(launch: Dictionary, wire_slot := 0) -> Sim:
 	var sim: Sim = m.sim
 	m.free()
 	return sim
+
+## A team of a pack that only one of the machines has: it comes with the pick and the room's choices, and the match
+## is the same step by step
+func guest_match_tests() -> void:
+	var kept := RosterPacks.places
+	var pack: RosterPacks.Pack = RosterPacks.all().values().back()
+	var last := pack.teams.size() - 1
+	var choice := OnlineMatch.with_packs({"set_home": 0, "home": 2, "set_away": pack.number, "away": 0, "period_length": 120})
+	var launch := _launch(choice, [OnlineMatch.pick_with_pack({"set": pack.number, "team": last}), null])
+	var digests := []
+	var teams := []
+	for places: Array in [kept, []]:
+		RosterPacks.places = places
+		RosterPacks.refresh()
+		var setup := OnlineMatch.from_launch(launch)
+		if setup.missing != [] or (setup.config.set_home >= GuestTeam.FIRST) == (places == kept):
+			fail("guest match: missing %s, sets %d and %d" % [setup.missing, setup.config.set_home, setup.config.set_away])
+		var sim := _machine_sim(launch)
+		var game := OnlineMatch.new(sim, func(_n): return 40)
+		var pads := [DeterminismCheck.Pad.new(3), DeterminismCheck.Pad.new(4)]
+		var seen := []
+		for i in 3600:
+			game.step([pads[0].next()[0], pads[1].next()[0]])
+			sim.sfx_queue.clear()
+			sim.music_queue.clear()
+			if i % 60 == 59:
+				seen.append(SimDigest.of(sim))
+		game.finish()
+		digests.append(seen)
+		teams.append([sim.team_info[0].city, sim.team_info[1].city, sim.clock_seconds])
+	RosterPacks.places = kept
+	RosterPacks.refresh()              # (which forgets the guests too)
+	if digests[0] != digests[1] or teams[0] != teams[1] or teams[0][0] == teams[0][1]:
+		fail("guest match: with the pack %s, without it %s, the same %s" % [teams[0], teams[1], digests[0] == digests[1]])
+	print("guest match: %s against %s, 3600 steps the same with and without the pack" % [teams[0][0], teams[0][1]])
 
 ## every setting of the Exhibition screen's first column reaches the match of the server and of the
 ## player, from the menu's own rows, and leaves nothing behind in the player's menu

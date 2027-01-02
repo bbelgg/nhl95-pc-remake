@@ -164,6 +164,10 @@ func _draw() -> void:
 	for t in 2:
 		if crests[t] != null:
 			draw_texture(crests[t], Vector2(4 if t == 0 else 0x11c, HUD_Y + 4))
+		elif font_hud != null and sim.teams[t].info != null and sim.teams[t].info.roster_set > RosterSets.ORIGINAL:
+			var code := _text(font_hud, sim.teams[t].info.abbrev, palette.colors[0x67])       # a team without a logo
+			if code != null:
+				draw_texture(code, Vector2((20 if t == 0 else 0x12c) - code.get_width() / 2, HUD_Y + 14 - code.get_height() / 2))
 		var line := sim.teams[t].current_line
 		if line >= 0 and line < line_labels.size() and line_labels[line] != null:
 			draw_texture(line_labels[line], Vector2(0x2a if t == 0 else 0xfb, HUD_Y + 0x14))

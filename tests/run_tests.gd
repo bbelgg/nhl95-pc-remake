@@ -61,8 +61,14 @@ const PLAN := [
 	["CutLogoTests", ["cut_logo_tests"]],
 	["RosterSetTests", [
 		"set_lines_tests", "set_announcer_tests", "missing_set_tests", "default_lines_tests", "same_number_tests",
-		"team_ratings_tests", "pack_tests", "pack_logo_tests", "classic_logo_tests", "summary_names_tests", "missing_pack_tests", "pack_version_tests"
+		"team_ratings_tests", "pack_tests", "pack_logo_tests", "registry_counts_tests", "classic_logo_tests", "summary_names_tests", "missing_pack_tests", "pack_version_tests"
 	]],
+	["PackFormatTests", [
+		"sample_pack_tests", "pack_rules_tests", "pack_mistakes_tests", "pack_spreadsheet_tests", "pack_round_trip_tests",
+		"pack_number_tests", "await:pack_newer_tests", "pack_online_tests", "guest_team_tests", "pack_old_club_tests",
+		"pack_finished_tests", "pack_svg_tests", "pack_note_tests", "pack_edits_tests", "await:pack_offered_tests"
+	]],
+	["PackShareTests", ["await:pack_share_tests"]],
 	["CentralRegistryTests", [
 		"central_registry_model_tests", "central_registry_edit_tests",
 		"central_registry_edit_canary_tests", "central_registry_edit_retry_tests"
@@ -125,6 +131,10 @@ const PLAN := [
 		"_nl_settings_trailer", "await:_nl_saved_backdrop"
 	]],
 	["LeagueScheduleTests", ["_nl_sched_limits"]],
+	["BigLeagueTests", [
+		"big_league_season_tests", "big_league_size_tests", "big_league_mixed_tests", "big_league_setup_tests",
+		"big_league_match_tests", "big_league_pages_tests"
+	]],
 	["LeagueHubTests", [
 		"_nl_hub_route", "_nl_hub_fixtures", "_nl_hub_simulate", "_nl_playoffs",
 		"_nl_hub_standings", "_nl_standings_both_sides", "_nl_player_leaders", "_nl_team_pages",
@@ -169,17 +179,18 @@ const PLAN := [
 		"highlight_injury_tests", "envelope_carrier_tests", "period_length_tests"
 	]],
 	["LeagueDataTests", [
-		"safe_file_tests", "league_sources_tests", "league_open_tests", "simulated_goals_tests", "simulated_ratings_tests",
+		"safe_file_tests", "league_sources_tests", "league_open_tests", "simulated_goals_tests", "simulated_overtime_tests", "simulated_ratings_tests",
 		"league_save_tests", "record_match_tests", "await:resume_exhibition_tests",
 		"await:resume_league_tests", "plain_letter_tests"
 	]],
 	["PaletteTests", ["pack_palette_tests", "jersey_palette_tests", "jersey_text_tests"]],
 	["AssetAudioTests", ["asset_tests", "opl2_tests"]],
 	["FaceTests", ["face_tests", "mask_tests", "mask_tool_tests"]],
+	["LooksTests", ["await:looks_tests"]],
 	["SimCoreTests", ["layer_boundary_tests", "env_vars_documented"]],
 	["GoldenTests", ["golden_tier_tests", "stats_pages_tests"]],
 	["NetRelayTests", ["relay_tests"]],
-	["NetTests", ["determinism_tests", "wire_tests", "direct_link_tests", "link_code_tests", "pick_tests", "settings_tests", "own_pick_tests",
+	["NetTests", ["determinism_tests", "wire_tests", "direct_link_tests", "link_code_tests", "pick_tests", "settings_tests", "own_pick_tests", "guest_match_tests",
 		"loopback_tests", "authority_tests", "pacing_tests", "catch_up_tests", "direct_match_tests", "rollback_tests", "rebound_tests", "no_pause_tests",
 		"await:online_leave_tests", "snapshot_tests"]],
 ]

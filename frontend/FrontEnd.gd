@@ -76,12 +76,16 @@ func _ready() -> void:
 	scr.setfont(font_main)
 	loop_player = AudioStreamPlayer.new()
 	add_child(loop_player)
-	db = Database.open(GameFiles.read_raw("teams.db"), GameFiles.read_raw("key.db"), GameFiles.read_raw("att.db"))
+	read_players()
 	games = GameScreens.new(self)
 	stats = StatsScreens.new(self)
 	settings = SettingsScreens.new(self)
 	leagues = LeagueScreens.new(self)
 	intro = IntroScreens.new(self)
+
+## the teams of NHL 94-95 as the player has them now
+func read_players() -> void:
+	db = Database.open(GameFiles.read_raw("teams.db"), GameFiles.read_raw("key.db"), GameFiles.read_raw("att.db"))
 
 ## the mouse pointer of POINTER3.QFS (on the CD only): without it an arrow of the same size
 func _fallback_pointer() -> void:
@@ -1052,7 +1056,7 @@ func _cup_series() -> PackedByteArray:
 	if lg == null:
 		return PackedByteArray()
 	var final := (lg as League).final_series()
-	var first := League.SEASON_GAMES + final * 7
+	var first := (lg as League).season_games() + final * 7
 	if Session.game_number < first or Session.game_number >= first + 7:
 		return PackedByteArray()
 	return (lg as League)._playoffs().slice(final * 42, (final + 1) * 42)
@@ -1080,14 +1084,15 @@ func pause_menu(variant: int, m: Node) -> int:
 	ui.draw_menu_items(root, LIGHT, FACE, DARK)
 	play_loop("pause")
 	await scr.fade_in(pal, 16)
-	if variant == 2 and Session.game_number >= League.SEASON_GAMES and m != null:
+	if variant == 2 and Session.original_game() >= League.SEASON_GAMES and m != null:
 		# say_series_result: the winner of the game (the visitors on a tie), the series' game
 		var sim: Sim = m.sim
 		var h: int = sim.team_ids[0]
 		var a: int = sim.team_ids[1]
 		var winner := 0 if sim.teams[0].goals > sim.teams[1].goals else 1
-		say(Speech.series_result(Speech.abbrev(sim, winner), (Session.game_number - League.SEASON_GAMES) % 7 + 1,
-			Speech.playoff_conference(h, a), Speech.playoff_game_round(Session.game_number), sim.period_num > 3, sim.series_announce))
+		var said: Array = Session.league.round_said(Session.game_number, h, a)
+		say(Speech.series_result(Speech.abbrev(sim, winner), (Session.original_game() - League.SEASON_GAMES) % 7 + 1,
+			said[0], said[1], sim.period_num > 3, sim.series_announce))
 		sim.series_announce = false
 	var redraw := func() -> void:
 		await scr.fade_out(16)

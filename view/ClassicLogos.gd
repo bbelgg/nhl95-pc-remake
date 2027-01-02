@@ -29,6 +29,10 @@ static func forget() -> void:
 static func pick(team: int, roster_set: int, place: String, palette: PackedColorArray) -> Array:
 	var own := RosterSets.logo_index(team, roster_set)
 	var pack := RosterPacks.of(roster_set)
+	for looks: RosterPacks.Pack in RosterPacks.looks_of(roster_set):
+		var new := _of_looks(looks, pack, team, roster_set, place, palette)
+		if new != null:
+			return [-1, {}, new]
 	if pack == null or team < 0 or team >= pack.teams.size():
 		return [own, {}, null]
 	var code: String = pack.teams[team].code
@@ -48,6 +52,20 @@ static func pick(team: int, roster_set: int, place: String, palette: PackedColor
 		var real: Image = Crests._read(file) if file != "" else null
 		_made[key] = make(real, place, palette) if real != null else null
 	return [-1, {}, _made[key]]
+
+## What a pack of only looks has for the team: its small picture, or one that is made from its logo. null without one
+static func _of_looks(looks: RosterPacks.Pack, pack: RosterPacks.Pack, team: int, roster_set: int, place: String, palette: PackedColorArray) -> Image:
+	var codes: Array = pack.teams.map(func(t: Dictionary) -> String: return t.code) if pack != null else PackBuild.rules().originals
+	if team < 0 or team >= codes.size():
+		return null
+	var key := "%s %s %s" % [looks.dir, codes[team], place]
+	if not _made.has(key):
+		_made[key] = read(looks.classic.get(codes[team], {}).get(place), place)
+		var file := Crests.find(Wardrobe.pick(team, roster_set, 0)[2] if pack != null else Crests.ORIGINAL + codes[team], false)
+		if _made[key] == null and file.begins_with(looks.dir):
+			var real := Crests._read(file)
+			_made[key] = make(real, place, palette) if real != null else null
+	return _made[key]
 
 ## A picture of a pack; null for one that is none or too large
 static func read(text, place: String) -> Image:
@@ -112,7 +130,7 @@ static func box(team: int, roster_set: int, bank: Shpi, raw: PackedByteArray) ->
 
 ## The crest for the scoreboard: [the name of the original one or "", the own picture or null]
 static func crest(info: Database.TeamInfo, palette: PackedColorArray) -> Array:
-	if info == null or info.roster_set <= RosterSets.ORIGINAL or info.source < 0 or RosterPacks.of(info.roster_set) == null:
+	if info == null or info.source < 0 or not RosterSets.is_known(info.roster_set) or (info.roster_set == RosterSets.ORIGINAL and RosterPacks.looks_of(RosterSets.ORIGINAL).is_empty()):
 		return [info.abbrev if info != null else "", null]
 	var found := pick(info.source, info.roster_set, "crest", palette)
 	return [Exe.str_ptr(NAMES + int(found[0]) * 4) if found[0] >= 0 else "", found[2]]

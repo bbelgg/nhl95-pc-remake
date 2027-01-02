@@ -7,11 +7,14 @@ tools/roster-pack.py check <folder>...         tells whether both fit
 tools/roster-pack.py report <folder>...        what the pack has and what it lacks, to compare packs: logos, colors, statistics, faces
 tools/roster-pack.py zip <folder> <out> [logos] [--faces]    the pack as one file, with the logos in its own folder
         logos/, or in another one. Teams without a logo get the one of the pack that logos_also names, from beside it.
-        The faces, and the masks of the goalies, are made from other people's photos, so they go along only when asked for"""
+        The faces, and the masks of the goalies, are made from other people's photos, so they go along only when asked for
+A pack of readable files (`format` 2) has no checksums, and the game counts what it holds: for `check` and `report` the game
+itself reads it and lists its mistakes (tools/check-pack.gd, needs Godot), and there is nothing to `sum`."""
 import hashlib, json, shutil, struct, subprocess, sys, zipfile
 from pathlib import Path
 
 FILES = ["teams.db", "key.db", "att.db", "career.db", "season.db", "homepals.bin", "awaypals.bin"]
+READABLE = ["teams.json", "players.csv", "lines.csv"]      # `format` 2
 CLASSIC = "classic.json"        # small logos for the classic graphics (tools/classic-logos.sh), where there are any
 
 
@@ -24,7 +27,26 @@ def find(given):
     sys.exit(f"There is no roster pack {given}")
 
 
+def readable(info):
+    return info.get("format") == 2
+
+
+def game_checks(folder):
+    """Whether the game can use a pack of readable files, in its own words"""
+    root = Path(__file__).resolve().parents[1]
+    godot = subprocess.run([root / "tools/find-godot.sh"], capture_output=True, text=True).stdout.strip()
+    if not godot:
+        sys.exit("Godot 4 was not found (set NHL_GODOT): the game itself checks packs of readable files")
+    done = subprocess.run([godot, "--headless", "--path", root, "--script", "tools/check-pack.gd", "--", folder.resolve()], capture_output=True, text=True)
+    said = [line for line in done.stdout.splitlines() if line.startswith(str(folder.resolve()))]
+    print("\n".join(said) or done.stdout + done.stderr)
+    return done.returncode == 0 and bool(said)
+
+
 def names(folder):
+    about = folder / "pack.json"
+    if about.exists() and readable(json.loads(about.read_text(encoding="utf-8"))):
+        return [name for name in READABLE + [CLASSIC] if (folder / name).exists()]
     return FILES + ([CLASSIC] if (folder / CLASSIC).exists() else [])
 
 
@@ -179,15 +201,23 @@ def main(args):
     if args[0] == "zip":
         folder, out = find(args[1]), Path(args[2])
         info = json.loads((folder / "pack.json").read_text(encoding="utf-8"))
-        if info.get("files") != sums(folder):
+        if readable(info):
+            if not game_checks(folder):
+                sys.exit(f"{folder}: the game cannot use it")
+            teams = json.loads((folder / "teams.json").read_text(encoding="utf-8"))
+            info = {"tag": "", "teams": teams["teams"] if isinstance(teams, dict) else teams, "kits": {}, **info}
+        elif info.get("files") != sums(folder):
             sys.exit(f"{folder}: the checksums do not fit (tools/roster-pack.py sum)")
         codes = {team["code"] for team in info["teams"]} | set(info["kits"])
         files = [(name, folder / name) for name in names(folder)]
         tags = tags_of(info)
         places = [Path(args[3])] if len(args) > 3 else [folder / "logos"] + [
             other.parent / "logos" for other in sorted(folder.resolve().parent.glob("*/pack.json"))
-            if json.loads(other.read_text())["tag"] in tags[1:]]
-        files += [("logos/" + name, path) for name, path in logos(places, tags)
+            if json.loads(other.read_text()).get("tag") in tags[1:]]
+        if readable(info) and places[0].is_dir():       # its logos may also be named after the team only
+            files += [("logos/" + path.name, path) for path in sorted(places[0].iterdir()) if path.suffix in (".svg", ".png", ".webp")
+                      and path.stem.split("-")[0] in codes and "-chest" not in path.name]
+        files += [("logos/" + name, path) for name, path in (logos(places, tags) if tags[0] else [])
                   if len(tags) == 1 or name.split("-", 1)[1].split(".")[0].split("-")[0] in codes]
         # what a team wears on its chest in place of its logo (view/hd/crests.gd)
         files += [("logos/" + path.name, path) for path in sorted(places[0].glob("*-chest*"))
@@ -197,8 +227,11 @@ def main(args):
             files += masks(folder / "masks") if (folder / "masks/masks.json").exists() else []
         elif (folder / "faces/faces.json").exists():
             print("Without its faces: --faces takes them along")
-        info["contents"] = contents(folder, info, places, with_faces)
-        files.insert(0, ("pack.json", text(info).encode()))
+        if readable(info):
+            files.insert(0, ("pack.json", folder / "pack.json"))
+        else:
+            info["contents"] = contents(folder, info, places, with_faces)
+            files.insert(0, ("pack.json", text(info).encode()))
         out.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
             for name, path in files:        # the same files make the same zip
@@ -209,6 +242,12 @@ def main(args):
         return
     bad = 0
     for folder in map(find, args[1:]):
+        if readable(json.loads((folder / "pack.json").read_text(encoding="utf-8"))):
+            if args[0] == "sum":
+                print(f"{folder}: has readable files, so there is nothing to sum up")
+            elif not game_checks(folder):
+                bad = 1
+            continue
         if args[0] == "report":
             report(folder)
             continue

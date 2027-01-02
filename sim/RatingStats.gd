@@ -24,7 +24,7 @@ const NEUTRAL := 7
 static func fill(l: League, career: PackedByteArray) -> void:
 	var key := l.file("KEY")
 	var att := l.file("ATT")
-	for t in 26:
+	for t in l.places():
 		for r in 28:
 			var k := l.key_of(t, r)
 			var at := l.key_i32(k, 0x28)

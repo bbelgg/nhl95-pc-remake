@@ -15,12 +15,17 @@ KEY="$NHL95_WEB_KEY"
 DOMAIN="$NHL95_SITE"
 SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
 
-sed "s/@SITE@/$DOMAIN/g" "$root/tools/web/nhl95-web.nginx" | "${SSH[@]}" "sudo tee /tmp/nhl95-web.nginx >/dev/null"
-"${SSH[@]}" "set -euo pipefail
+# One connection for all of it: a file with a known name in /tmp could be another user's of that server.
+sed "s/@SITE@/$DOMAIN/g" "$root/tools/web/nhl95-web.nginx" | "${SSH[@]}" "set -euo pipefail
+tmp=\$(mktemp -d)
+trap 'rm -rf \"\$tmp\"' EXIT
+cat > \$tmp/new
+[ -s \$tmp/new ] || { echo 'NOT installed: the configuration did not arrive' >&2; exit 1; }
 sudo mkdir -p /var/lib/nhl95-web-acme /opt/nhl95-web/releases
 sudo touch /etc/nginx/nhl95-invites.map
-sudo chmod 640 /etc/nginx/nhl95-invites.map
-sudo chown root:www-data /etc/nginx/nhl95-invites.map
+# nginx reads it as root: the other sites' programs on this server (www-data) have no business in it
+sudo chown root:root /etc/nginx/nhl95-invites.map
+sudo chmod 600 /etc/nginx/nhl95-invites.map
 # certbot runs what is in this folder after each renewal, also for a certificate made before the hook
 hook=/etc/letsencrypt/renewal-hooks/deploy/nhl95-web-reload.sh
 sudo mkdir -p /etc/letsencrypt/renewal-hooks/deploy
@@ -37,12 +42,12 @@ if [ ! -f /etc/letsencrypt/live/$DOMAIN/fullchain.pem ]; then
   sudo certbot certonly --webroot -w /var/lib/nhl95-web-acme -d $DOMAIN --key-type ecdsa --non-interactive --keep-until-expiring --deploy-hook \$hook
 fi
 site=/etc/nginx/sites-available/nhl95-web
-[ ! -f \$site ] || sudo cp \$site /tmp/nhl95-web.nginx.before
-sudo cp /tmp/nhl95-web.nginx \$site
+[ ! -f \$site ] || cp \$site \$tmp/before
+sudo install -m 644 \$tmp/new \$site
 sudo ln -sfn \$site /etc/nginx/sites-enabled/nhl95-web
 if ! sudo nginx -t; then
   # A broken file left there would stop nginx, and the other sites of this server, at the next restart.
-  if [ -f /tmp/nhl95-web.nginx.before ]; then sudo cp /tmp/nhl95-web.nginx.before \$site; else sudo rm -f /etc/nginx/sites-enabled/nhl95-web; fi
+  if [ -f \$tmp/before ]; then sudo install -m 644 \$tmp/before \$site; else sudo rm -f /etc/nginx/sites-enabled/nhl95-web; fi
   echo 'NOT installed: nginx refused the new configuration (above). The one before is back.' >&2
   exit 1
 fi

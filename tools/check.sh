@@ -69,5 +69,10 @@ said "${PIPESTATUS[0]}" "the site's settings (tests/web/site.sh)"
 python3 tests/tools/pack_tools.py 2>&1 | grep -v '^\.*$\|^-*$\|^Ran\|^OK'
 said "${PIPESTATUS[0]}" "the tools for roster packs (python3 tests/tools/pack_tools.py)"
 
+if command -v node >/dev/null; then
+  node --test $(ls tests/maker/*.mjs | grep -v '/\(lib\|game\)\.mjs') 2>&1 | grep '^✖\|^  [A-Z]'
+  said "${PIPESTATUS[0]}" "the league maker's core (node --test tests/maker/...)"
+fi
+
 [ "$bad" -eq 0 ] && echo "CHECKS PASS" || echo "CHECKS FAIL"
 exit "$bad"

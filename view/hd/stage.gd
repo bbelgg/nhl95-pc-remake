@@ -250,6 +250,7 @@ func install():
         if not source:source=ImageTexture.create_from_image(Image.create_empty(4,4,false,Image.FORMAT_RGBA8))
         var name=identities[side]
         pack.crests[side]=binder.board(logos[side],name,source)
+        pack.codes[side]=game.sim.teams[side].info.abbrev if pack.crests[side]==source and not game.hud.crests[side] and game.sim.teams[side].info else ""
         pack.worn[side]=binder.logo(logos[side],name,binder.is_dark(name,pack.jerseys[side]==1),source)
         if side==0:pack.ice=binder.logo(logos[side],name,false,source)
     if baseline:bench_colors()

@@ -285,7 +285,7 @@ def cards(men, year, told):
                 s = extra[mine["id"]]
                 card.update({"PPG": s[0], "SHG": s[1], "PostPPG": s[3], "PostSHG": s[4], "PostSOG": s[5]})
             if sure:
-                card.update({k: page[""][k] for k in (("GP", "W", "L", "T/OL", "SHO", "GA", "SA") if goalie else ("PIM", "+/-"))})
+                card.update({k: page[""][k] for k in (("GP", "W", "L", "T/OL", "SHO", "GA", "SA") if goalie else ("PIM", "+/-")) if k in page[""]})
             elif p["name"] in told:
                 card.update(zip(("W", "L", "T/OL", "SHO"), told[p["name"]]))
             else:

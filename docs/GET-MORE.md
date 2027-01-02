@@ -7,7 +7,7 @@ add the rest, with prompts to paste into an AI assistant.
 |---|---|---|
 | Logos | The teams of 1994-95 | A picture for each other team |
 | Team colors | The teams of 1994-95 | Home and road colors for each other team in a [pack](PACKS.md) |
-| Faces | None: everyone has the same drawn face | A photo for each skater, for everyone of that name or for the teams of one pack. On a Mac only |
+| Faces | None: everyone has the same drawn face | A photo for each skater, for everyone of that name or for the teams of one pack. In the [league maker](PACK-MAKER-PLAN.md) on any computer, or by command on a Mac |
 | Goalies' masks | None: a plain one in the team's colors | One from photos for each goalie ([guide and prompt](GOALIE-MASKS.md)) |
 
 **Which assistant.** It must be able to search the web. One that also works with files on your computer, such as Claude Code or
@@ -21,7 +21,10 @@ the game. The prompts ask for real files only, because an AI that draws a logo o
 
 ## Faces
 
-You need a Mac with Apple's command line tools (`xcode-select --install`): the tool that finds the face uses macOS. Goalies have a mask instead ([how](GOALIE-MASKS.md)), so ask for skaters only.
+**In the league maker, on any computer:** *Faces and masks*. Drop photos there that are named after their players, such as `First Last.jpg`; the faces are found and painted, and points can be dragged where one is wrong.
+*Find photos with AI* and *Hair and beard with AI* have the two questions of this page, filled in with the players of the pack. No photo leaves the computer.
+
+**By command** you need a Mac with Apple's command line tools (`xcode-select --install`): the tool that finds the face uses macOS. Goalies have a mask instead ([how](GOALIE-MASKS.md)), so ask for skaters only.
 
 A man looks different in another season. So the faces for a [roster pack](PACKS.md) go into that pack and are for its teams only. For a
 pack, add `--pack` and its ID to each command below, such as `--pack nhl8687`. Without it a face is for every man of that name,
@@ -46,7 +49,8 @@ Wikimedia Commons. The second picks each man's best photo and makes sheets to lo
 Look at every face all the same: is it the right man? If not, `tools/face-photos.py refuse nhl8687 "First Last"` and `choose` again takes the next best photo of him; or put one of your own in `own/first-last.jpg`. `tools/face-photos.py pick nhl8687 "First Last" commons/first-last_1987_0.jpg` takes the photo you name. Refuse
 a face behind a cage and one in colored light too. `none` in place of the file means that he gets no photo at all. To take another of his photos, write its file name there and `picked` in `note`. `name?`
 on a sheet means that no name could be read on the card. `card` in the column `good` means a small photo, or one from the side: it is shown when he
-scores, and on the ice he keeps the drawn face in his own colors. Then fill in his hair and beard. An AI assistant that sees pictures can do that:
+scores, and on the ice he keeps the drawn face in his own colors. A helmet or a cap in the photo is taken off his forehead. If some of it is left, or his own hair is gone, write `yes` or `no`
+in the column `helmet`. Then fill in his hair and beard. An AI assistant that sees pictures can do that:
 
 ```text
 These sheets show heads of hockey players with their names. Describe the hair and beard of each of them.
@@ -65,7 +69,7 @@ Last, the faces, into the pack:
 tools/face-photos.py make nhl8687
 ```
 
-You can run it as often as you like: it makes only the faces that are new or changed, and takes away the one of a photo you refused.
+You can run it as often as you like: it makes only the faces that are new or changed, and takes away the one of a photo you refused. With `--all` it makes every face again, such as after a newer version of the tool.
 
 **For single players**, or for a pack that is of no season:
 

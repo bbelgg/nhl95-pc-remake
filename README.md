@@ -419,6 +419,7 @@ The gameplay data (`data/exe_data.bin`, `data/tables.json`) and the original gam
 * [docs/ONLINE.md](docs/ONLINE.md) and [docs/P2P.md](docs/P2P.md): online matches through the server and directly.
 * [docs/WEB.md](docs/WEB.md): the browser build and its site. [docs/RELEASE.md](docs/RELEASE.md): how a new version goes there.
 * [docs/HD.md](docs/HD.md): the HD graphics.
+* [docs/MAKE-A-PACK.md](docs/MAKE-A-PACK.md): the guide for players: a league of your own or a real season with the league maker, from start to finish, and how packs are added, updated and removed.
 * [docs/MAKE-A-SEASON.md](docs/MAKE-A-SEASON.md): how to make a pack of a real NHL season, step by step.
 * [docs/GET-MORE.md](docs/GET-MORE.md): how to add faces, logos and team colors, with prompts for an AI assistant.
 * [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md): every environment variable (direct match start, screenshots, debug output).

@@ -6,6 +6,8 @@ const RI := preload("res://rosters/RosterImport.gd")
 const TeamRatings := preload("res://sim/TeamRatings.gd")
 const DrawnScene := preload("res://view/DrawnScene.gd")
 const LINES := "user://line_defaults_sets_test.cfg"
+const Changes := preload("res://frontend/CentralRegistryModel.gd")
+const DATA := "user://registry_counts_test"
 
 func _team(set_index: int, t: int) -> Database.TeamInfo:
 	return RosterSets.exhibition_database(set_index).load_team(t)
@@ -232,6 +234,117 @@ func pack_logo_tests() -> void:
 	SafeFile.erase(ProjectSettings.globalize_path(PACKS))
 	print("pack logos: a club of 1994-95 has the original's")
 
+## Changes that the player made in the Central Registry to a pack's teams: single games and new leagues have them, online play
+## and "Original" do not. A saved game keeps the players it began with. Another version of the pack is played as it is.
+func registry_counts_tests() -> void:
+	# the one that RosterSets asks: without it each question makes another, which reads the player's own folder
+	var gf: Node = runner.root.get_node_or_null("GameFiles")
+	var made := gf == null
+	if made:
+		gf = _make_gf()
+		gf.name = "GameFiles"
+		runner.root.add_child(gf)
+	var kept := [gf.data_dir, gf.use_data, gf.game_dir]
+	if not gf.available():
+		gf.set_game_dir(gf.repository_game_dir(), false)
+	gf.data_dir = DATA
+	gf.use_data = true
+	SafeFile.erase(ProjectSettings.globalize_path(DATA))
+	_copy_pack("intl2627", {"id": "edited", "set": 42, "name": "Edited", "tag": "EDI", "short": "EDI"}, "edited")
+	var number := func(db: Database) -> int: return db.load_team(1).player(0).number
+	var league := func(src: Dictionary) -> int: return number.call(Database.open(src.TEAMS, src.KEY, src.ATT))
+	_with_packs([PACKS], func() -> void:
+		var was: int = number.call(RosterSets.exhibition_database(42))
+		# (two numbers that nobody in the team has: the registry takes no other)
+		var team = RosterSets.exhibition_database(42).load_team(1)
+		var free := range(99, 0, -1).filter(func(n): return not (team.skaters + team.goalies).any(func(p): return p != null and p.number == n))
+		var now: int = free[0]
+		var later: int = free[1]
+		# in some packs the players' own records all name the first team: the numbers of his real team are the ones that count
+		var marks := Changes.new(gf).load_set(42)
+		for i in range(0, marks.files["KEY"].size(), Changes.KEY_RECORD):
+			if marks.files["KEY"][i] < marks.team_count:
+				marks.files["KEY"][i] = 0
+		var mates: Array = team.skaters.filter(func(p): return p != null)
+		var doubled = marks.player_edit(mates[0])
+		doubled.set_number(mates[1].number)
+		if doubled.team_index != 1 or mates[1].last not in doubled.commit()["error"]:
+			fail("registry counts: a number is compared with those of another team")
+		var change := func(to: int) -> void:
+			var model := Changes.new(gf)
+			var set_data = model.load_set(42)
+			var edit = set_data.player_edit(set_data.team(1).player(0))
+			edit.set_number(to)
+			var took: Dictionary = edit.commit()
+			if not took["ok"] or not model.save_set(42)["ok"]:
+				fail("registry counts: number %d is not saved: %s" % [to, took["error"]])
+		var before := RosterSets.exhibition_database(42)
+		change.call(now)
+		var all := [number.call(RosterSets.exhibition_database(42)), league.call(RosterSets.league_sources(RosterSets.league_set_of(42), false)),
+			league.call(RosterSets.mixed_league_sources({1: {"set": 42, "src": 1}}, false))]
+		if all != [now, now, now]:
+			fail("registry counts: a game, a league and a mixed league have %s, not %d" % [all, now])
+		all = [number.call(OnlineMatch.room_database(42)), league.call(RosterSets.league_sources(RosterSets.league_set_of(42), true)),
+			league.call(RosterSets.mixed_league_sources({1: {"set": 42, "src": 1}}, true))]
+		if all != [was, was, was]:
+			fail("registry counts: online, and leagues of the original players, have %s, not %d" % [all, was])
+		var text := GuestTeam.wrap(42, 1)
+		if text == "" or number.call(RosterSets.exhibition_database(GuestTeam.take(text, "edited", RosterPacks.digest(42), 1))) != was:
+			fail("registry counts: the team that goes to another player is the changed one")
+		# saved games, one from before the change and one from after it, and then another change
+		var saved := func(db: Database) -> Dictionary:
+			var m := _Match.new()
+			m.config = {"db_home": db, "db_away": db}
+			return bytes_to_var(var_to_bytes(GameScreens.saved_looks(m)))
+		var old: Dictionary = saved.call(before)
+		var new: Dictionary = saved.call(RosterSets.exhibition_database(42))
+		change.call(later)
+		if old.has("teams_home") or not new.has("teams_home") or GameScreens.pack_problem(old) != [] or GameScreens.pack_problem(new) != [] \
+				or number.call(GameScreens.saved_database(old, "home")) != was or number.call(GameScreens.saved_database(new, "away")) != now \
+				or not saved.call(GameScreens.saved_database(new, "home")).has("teams_home"):
+			fail("registry counts: a saved game goes on with other players")
+		# another version of the pack is as it came; the changes are back with the one that they were made to
+		var file := PACKS + "edited/"
+		var career := FileAccess.get_file_as_bytes(file + "career.db")
+		var turn := func(version: int) -> void:
+			career[0] ^= 1
+			SafeFile.write(file + "career.db", career)
+			var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file + "pack.json"))
+			info.version = version
+			info.files["career.db"] = FileAccess.get_sha256(file + "career.db")
+			_write_text(file + "pack.json", JSON.stringify(info))
+			RosterPacks.refresh()
+		turn.call(2)
+		if RosterSets.Store.is_edited(42) or number.call(RosterSets.exhibition_database(42)) != was or GameScreens.pack_problem(old) == [] or GameScreens.pack_problem(new) != []:
+			fail("registry counts: a new version of the pack has the old changes")
+		turn.call(1)
+		if number.call(RosterSets.exhibition_database(42)) != later:
+			fail("registry counts: the changes are not back with the pack that they were made to")
+		# a damaged file: the pack's own players, rather than none
+		_write_text(DATA + "/rosters/edited/key.db", "x")
+		if number.call(RosterSets.exhibition_database(42)) != was:
+			fail("registry counts: a damaged change is played with")
+		RosterSets.Store.forget(42)
+		if DirAccess.dir_exists_absolute(DATA + "/rosters/edited") or number.call(RosterSets.exhibition_database(42)) != was:
+			fail("registry counts: the changes stay when the pack goes"))
+	SafeFile.erase(ProjectSettings.globalize_path(PACKS))
+	SafeFile.erase(ProjectSettings.globalize_path(DATA))
+	gf.data_dir = kept[0]
+	gf.use_data = kept[1]
+	if kept[2] == "":          # as the other tests found it: not ready yet
+		gf._index.clear()
+		gf.game_dir = ""
+	if made:
+		gf.free()
+	print("registry counts: single games and new leagues have the changes, online play does not")
+
+class _Match:
+	extends Node
+	var sim := {"opt_jersey": [0, 1]}
+	var config := {}
+	var set_home := 42
+	var set_away := 42
+
 ## The logos of a pack for the classic graphics: its own pictures, those of an original club, those the game
 ## makes itself, and none; on the ice, between the periods and on the scoreboard.
 func classic_logo_tests() -> void:
@@ -350,7 +463,7 @@ func pack_tests() -> void:
 	sides.fill("164898")
 	for bad in [
 			["not JSON", func(dir: String) -> void: _write_text(dir + "pack.json", "{"), {}, "read"],
-			["a newer format", null, {"format": 2}, "version"],
+			["a newer format", null, {"format": 9}, "version"],
 			["another pack's number", null, {"id": "copy"}, "number"],
 			["no name", null, {"name": ""}, "name"],
 			["a number like none", null, {"set": "1"}, "number"],
@@ -451,7 +564,10 @@ func pack_version_tests() -> void:
 	DirAccess.copy_absolute(PACKS + "again/pack.json", dir + "pack.json")
 	SafeFile.erase(ProjectSettings.globalize_path(PACKS + "again"))
 	_with_packs([PACKS], func() -> void:
-		if RosterSets.installed() != [0, SM_LIIGA, INTERNATIONAL_2627] or launch.call() != [0]:
-			fail("pack versions: another rating of one player: %s, missing %s" % [RosterSets.installed(), launch.call()]))
+		if RosterSets.installed() != [0, SM_LIIGA, INTERNATIONAL_2627] or launch.call() != []:
+			fail("pack versions: a team that came with the pick: %s, missing %s" % [RosterSets.installed(), launch.call()])
+		pick.erase("roster")
+		if launch.call() != [0]:
+			fail("pack versions: another rating of one player: missing %s" % [launch.call()]))
 	SafeFile.erase(ProjectSettings.globalize_path(PACKS))
 	print("pack versions: a match only with the same players in both")

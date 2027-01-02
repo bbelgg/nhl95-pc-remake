@@ -10,15 +10,16 @@ const MOST_BYTES := 64 << 20       # of the zip, and of what is in it
 const MOST_FILES := 2000           # a face is two
 const MOST_SIDE := {"logos": 4096, "faces": 1024, "masks": 1024}      # pixels of a picture
 const PICTURES := {"logos": ["png", "webp", "svg"], "faces": ["png", "webp"], "masks": ["png", "webp"]}
+const SVG_UNITS := {"pt": 4 / 3.0, "pc": 16.0, "mm": 3.78, "cm": 37.8, "in": 96.0}      # pixels
 const BOOKS := ["faces/faces.json", "masks/masks.json"]   # view/hd/faces.gd, masks.gd
 const FROM_PAGE := "/tmp/nhl95-pack.zip"      # where the browser's page puts the file (tools/web/packs.js)
 
 static var home := "user://packs/" # one of RosterPacks.places
 static var busy := false
-## why the last one failed: "", or file, big, damaged, picture, unfit, own, number, space, dialog, key
+## why the last one failed: "", or file, big, damaged, picture, unfit, older, number, space, dialog, key, key_page
 static var problem := ""
 static var detail := ""            # the file, or the pack, that it is about
-static var last := {}              # what was installed: {number, name, version, before, other}; before: the version there was,
+static var last := {}              # what was installed: {id, number, name, version, before, other, looks}; before: the version there was,
                                    # -1 for none; other: the players are not those of that version
 static var _picked := ""           # chosen in the file dialog, not begun
 static var _site = null            # window.nhl95Packs; a stand-in in tests
@@ -43,6 +44,30 @@ static func choose() -> void:
 		func(ok: bool, paths: PackedStringArray, _filter: int) -> void:
 			_picked = paths[0] if ok and not paths.is_empty() else "")
 
+## A pack that the league maker's page has for the game (tools/web/packs.js). The menu takes it when it can.
+static func handed() -> bool:
+	return not busy and site() != null and bool(site().handed)
+
+static func take() -> void:
+	problem = ""
+	last = {}
+	site().take(FROM_PAGE, MOST_BYTES)
+
+## The page on which packs are made: beside the game in the browser, else where the project says ("" for nowhere yet)
+static func can_make() -> bool:
+	return site() != null or _maker() != ""
+
+static func make() -> void:
+	problem = ""
+	if site() != null:
+		site().make(SetNames.text())
+	else:
+		OS.shell_open(_maker())
+
+static func _maker() -> String:
+	var page := str(ProjectSettings.get_setting("nhl95/maker_page", ""))
+	return page if page.begins_with("https://") else ""
+
 ## Once a frame of the menu. `here`: the Packs page is open, so that nothing starts elsewhere.
 static func begin(here: bool) -> void:
 	if site() != null and str(site().state) != "":
@@ -57,18 +82,23 @@ static func begin(here: bool) -> void:
 	if path != "" and here and not busy:
 		install(path)
 
-static func install(path: String) -> void:
+## `from`: a file, a folder, or the bytes of a zip. `only`: the ID that it must have, when another player sent it
+static func install(from: Variant, only := "") -> void:
 	busy = true
 	problem = ""
 	detail = ""
 	last = {}
 	await (Engine.get_main_loop() as SceneTree).process_frame      # the page shows that it has begun
 	SafeFile.erase(_beside(".new"))
-	problem = await _install(path)
+	problem = await _install(from, only)
 	SafeFile.erase(_beside(".new"))
-	if path == FROM_PAGE:
-		DirAccess.remove_absolute(path)
+	if from is String and from == FROM_PAGE:
+		DirAccess.remove_absolute(from)
 	_changed()
+	for pack: RosterPacks.Pack in RosterPacks.looks if not last.is_empty() else []:
+		last["number"] = RosterPacks.set_of_looks(pack) if pack.id == last.id else last.number      # whose teams wear it
+	for pack: RosterPacks.Pack in RosterPacks.all().values() if not last.is_empty() else []:
+		last["number"] = pack.number if pack.id == last.id else last.number      # that it got on this computer
 	busy = false
 
 ## the packs that the player can remove: not those that came with the game
@@ -85,9 +115,21 @@ static func broken() -> Dictionary:
 	return out
 
 ## The game remembers whose number it was: leagues and saved games of the pack stay and say what they need.
+## One that was in the place of a version that came with the game makes room for that again.
 static func remove(pack: RosterPacks.Pack) -> void:
-	RosterPacks.remember(pack)
+	var forgets := pack.looks_for == "" and (pack.over < 0 or takes_edits(pack))
+	if pack.over >= 0:
+		RosterPacks.choose(pack.id, false)
+	elif pack.looks_for == "":
+		RosterPacks.remember(pack)
+	if forgets:
+		RosterSets.Store.forget(pack.number)
 	remove_folder(pack.dir)
+
+## Do the player's changes in the Central Registry go with the pack? Not those to the version below it, which come back with that
+static func takes_edits(pack: RosterPacks.Pack) -> bool:
+	return pack.looks_for == "" and RosterSets.Store.is_edited(pack.number) and not RosterPacks.unused.any(func(below: RosterPacks.Pack) -> bool:
+		return pack.over >= 0 and below.id.to_lower() == pack.id.to_lower() and not is_own(below) and below.digest == pack.digest)
 
 static func remove_folder(dir: String) -> void:
 	if dir.begins_with(home) and dir != home:
@@ -112,8 +154,8 @@ static func _changed() -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.force_fs_sync()
 
-static func _install(path: String) -> String:
-	var source = _open(path)
+static func _install(from: Variant, only: String) -> String:
+	var source = _open(from)
 	if source is String:
 		return source
 	var base := _base_of(source.sizes)
@@ -130,13 +172,19 @@ static func _install(path: String) -> String:
 	var id := str(json.data.get("id", ""))
 	if not id.is_valid_filename() or id.begins_with("."):
 		return _about("unfit", "no proper ID")
-	# those that are here
+	if only != "" and id != only:
+		return _about("unfit", "it is another pack")
+	# those that are here: a newer version may take the place of one that came with the game, which waits below it
 	var before: RosterPacks.Pack = null
-	for pack: RosterPacks.Pack in RosterPacks.all().values():
-		if pack.id.to_lower() == id.to_lower():
-			if not is_own(pack):
-				return _about("own", pack.name)
-			before = pack
+	var mine: RosterPacks.Pack = null
+	for pack: RosterPacks.Pack in RosterPacks.all().values() + RosterPacks.looks + RosterPacks.unused:
+		if pack.id.to_lower() != id.to_lower():
+			continue
+		before = pack if before == null else before
+		if is_own(pack):
+			mine = pack
+		elif RosterPacks._number(json.data.get("version")) <= pack.version:
+			return _about("older", "%s, version %d" % [pack.name, pack.version])
 	var number = json.data.get("set")
 	var other := RosterPacks.of(int(number)) if number is float else null
 	if other != null and other != before:
@@ -145,6 +193,7 @@ static func _install(path: String) -> String:
 	var names: Array = source.sizes.keys().filter(func(n: String) -> bool: return n.begins_with(base) and wanted(n.trim_prefix(base)))
 	if names.size() > MOST_FILES or names.reduce(func(sum: int, n: String) -> int: return sum + source.sizes[n], 0) > MOST_BYTES:
 		return "big"
+	var edited := before != null and before.looks_for == "" and RosterSets.Store.is_edited(before.number)
 	var fresh := _beside(".new").path_join(id) + "/"
 	for kind: String in PICTURES:
 		DirAccess.make_dir_recursive_absolute(fresh + kind)
@@ -170,8 +219,12 @@ static func _install(path: String) -> String:
 	var wrong := RosterPacks.read(fresh, pack)
 	if wrong != "":
 		return _about("unfit", wrong)
-	# in the place of the older one. Faces and masks that the player made for it stay, unless the new one has its own
-	var place := home.path_join(before.id if before != null else id)
+	if only != "" and pack.looks_for != "":      # a set was offered, and looks would change the teams of another one
+		return _about("unfit", "it is another pack")
+	if before != null and (before.looks_for == "") != (pack.looks_for == ""):
+		return _about("unfit", "%s has the same ID" % before.name)
+	# in the place of the older one of the player. Faces and masks that the player made for it stay, unless the new one has its own
+	var place := home.path_join(mine.id if mine != null else id)
 	for book: String in BOOKS if before != null else []:
 		var kind := book.get_base_dir() + "/"
 		if FileAccess.file_exists(fresh + book) or not DirAccess.dir_exists_absolute(before.dir + kind):
@@ -180,7 +233,7 @@ static func _install(path: String) -> String:
 			if DirAccess.copy_absolute(before.dir + kind + file, fresh + kind + file) != OK:
 				return "space"
 		var part := kind.trim_suffix("/")
-		if before.contents.has(part) and pack.contents.has(part):      # so the new one holds them too
+		if pack.format == RosterPacks.FORMAT and before.contents.has(part) and pack.contents.has(part):      # so the new one holds them too
 			json.data["contents"][part][0] = mini(before.contents[part][0], pack.contents[part][1])
 			if not _write(fresh + "pack.json", JSON.stringify(json.data).to_utf8_buffer()):
 				return "space"
@@ -194,8 +247,10 @@ static func _install(path: String) -> String:
 		recover()
 		return "space"
 	SafeFile.erase(aside)
-	last = {"number": pack.number, "name": pack.name, "version": pack.version, "before": before.version if before != null else -1,
-		"other": before != null and before.digest != pack.digest}
+	if pack.looks_for != "":
+		RosterPacks.wear(pack.id)
+	last = {"looks": pack.looks_for != "", "id": pack.id, "number": pack.number, "name": pack.name, "version": pack.version, "before": before.version if before != null else -1,
+		"other": before != null and before.digest != pack.digest, "edited": edited and before.digest != pack.digest}
 	return ""
 
 static func _about(what: String, which: String) -> String:
@@ -217,7 +272,11 @@ static func _base_of(names: Dictionary) -> String:
 	var found := names.keys().filter(func(n: String) -> bool: return n.count("/") == 1 and n.ends_with("/pack.json") and not n.begins_with("__MACOSX/"))
 	return found[0].trim_suffix("pack.json") if found.size() == 1 else "?"
 
-static func _open(path: String) -> Variant:
+static func _open(from: Variant) -> Variant:
+	var zip := ZipFile.new()
+	if from is PackedByteArray:
+		return "big" if from.size() > MOST_BYTES else (zip if zip.open(from) else "file")
+	var path: String = from
 	if DirAccess.dir_exists_absolute(path):
 		var folder := _Folder.new()
 		folder.open(path)
@@ -227,7 +286,6 @@ static func _open(path: String) -> Variant:
 		return "file"
 	if file.get_length() > MOST_BYTES:
 		return "big"
-	var zip := ZipFile.new()
 	return zip if zip.open(file.get_buffer(file.get_length())) else "file"
 
 static func _write(path: String, data: PackedByteArray) -> bool:
@@ -246,10 +304,10 @@ static func _paint(svg: String, path: String) -> void:
 		push_warning("A logo could not be drawn: " + path.get_file())
 
 ## The longer side of a picture, by its head alone: a small file can hold a picture that fills the memory.
-## 0 for what is no picture. An SVG has no size of its own that matters: 1.
+## 0 for what is no picture.
 static func picture_side(data: PackedByteArray, kind: String) -> int:
 	if kind == "svg":
-		return 1 if data.get_string_from_utf8().contains("<svg") else 0
+		return _svg_side(data.get_string_from_utf8())
 	if data.size() < 30:
 		return 0
 	if kind == "png":
@@ -269,6 +327,37 @@ static func picture_side(data: PackedByteArray, kind: String) -> int:
 		"VP8X":
 			return maxi((data.decode_u32(24) & 0xffffff) + 1, (data.decode_u32(26) >> 8) + 1)
 	return 0
+
+## As the engine draws it at first: width and height, or those of the viewBox. 0 when it does not say them, as the
+## engine then goes by what is drawn. Every <svg> counts, whichever of them the engine takes.
+static func _svg_side(text: String) -> int:
+	if text.count("<svg") > 100:       # (a file that is made to take long)
+		return 0
+	var heads := RegEx.create_from_string("<svg\\b[^>]*").search_all(text)
+	var most := 0.0
+	for head in heads:
+		if head.get_string().length() > 1 << 16:
+			return 0
+		var box := [0.0, 0.0]
+		for found: String in _said(head.get_string(), "viewBox"):
+			var four := found.replace(",", " ").split_floats(" ", false)
+			for i in 2 if four.size() == 4 else 0:
+				box[i] = maxf(box[i], four[2 + i])
+		for i in 2:
+			var side := 0.0
+			for found: String in _said(head.get_string(), ["width", "height"][i]):
+				var unit := 1.0
+				for name: String in SVG_UNITS:
+					unit = SVG_UNITS[name] if found.contains(name) else unit
+				side = maxf(side, found.to_float() * (box[i] / 100 if found.contains("%") else unit))
+			side = side if side > 0 else box[i]
+			if side <= 0:
+				return 0
+			most = maxf(most, side)
+	return ceili(minf(most, 1e6))
+
+static func _said(head: String, name: String) -> Array:
+	return RegEx.create_from_string("(?<![\\w:-])%s\\s*=\\s*[\"']([^\"']*)" % name).search_all(head).map(func(m: RegExMatch) -> String: return m.get_string(1))
 
 class _Folder extends RefCounted:
 	var sizes := {}

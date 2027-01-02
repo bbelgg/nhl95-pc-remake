@@ -55,6 +55,7 @@ var key_db: PackedByteArray
 var att_db: PackedByteArray
 var roster_set := -1                  # of all its teams (RosterSets), -1 not known
 var sources := {}                     # a league's: team -> {"set", "idx"}
+var edited := false                   # a pack's teams as the player changed them in the Central Registry
 
 static func open(teams: PackedByteArray, key: PackedByteArray, att: PackedByteArray) -> Database:
 	if teams.size() < TEAM_RECORD or key.size() < KEY_RECORD:

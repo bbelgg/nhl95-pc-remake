@@ -1157,6 +1157,23 @@ func packs_changed() -> void:
 	rebuild_columns()
 	save_exhibition()
 
+## players were changed in the Central Registry: both sides play with them from now on
+func players_changed() -> void:
+	fe.read_players()
+	for s in 2:
+		_set_team[s][Session.exhibition_set_for(s)] = lines_ed._le_team_id(s)
+		_switch_roster_set(s)
+	save_exhibition()
+
+## the first two teams of a roster pack meet, as the league maker's page wants it
+func play_with(number: int) -> void:
+	for s in 2:
+		_set_team[s][Session.exhibition_set_for(s)] = lines_ed._le_team_id(s)
+		Session.set_exhibition_set(s, number)
+		_set_team[s][number] = s
+		_switch_roster_set(s)
+	save_exhibition()
+
 ## the Central Registry (CentralRegistryScreen): its page until it is left
 func open_registry() -> void:
 	const KEYS := {"north": MenuHub.UP, "south": MenuHub.DOWN, "west": MenuHub.LEFT, "east": MenuHub.RIGHT,
@@ -1176,6 +1193,8 @@ func open_registry() -> void:
 		if act == "mouse":
 			reg.point(fe.sheet.pointed, _clicked())
 		elif KEYS.has(act) and reg.handle_key(KEYS[act]):
+			if reg.wrote:
+				players_changed()
 			return
 
 ## MenuSheet puts a click on a row into the buffer as Enter
@@ -1366,6 +1385,7 @@ func open_online() -> void:
 	online = OnlineScreen.new(fe.app.lobby_url() if fe.app != null else "ws://127.0.0.1:8765/ws",
 		PlayerName.current(), online_choice(), null, own, fe.app.stun_server() if fe.app != null else "")
 	online.route.server_only = MatchRoute.saved()
+	online.gives = PackShare.gives()
 	if lines_refused:
 		online.note = "Your edited lines cannot be used online: the team's own lines are played."
 	online.link_base = fe.app.page_address() if fe.app != null else ""
@@ -1378,7 +1398,9 @@ func open_online() -> void:
 func _online_page() -> void:
 	fe.sheet.begin()
 	while true:
-		if online.poll():
+		var begins := online.poll()
+		_online_packs()
+		if begins:
 			await _play_online()
 			_keep_page(online.lobby.by_code)
 		HdDownload.arrived()    # (an invite link comes here before the front menu's own loop)
@@ -1392,7 +1414,17 @@ func _online_page() -> void:
 		if online.ask_name:
 			await _ask_online_name()
 	online.close()
+	while not online.settled():
+		await fe.get_tree().process_frame
+	_online_packs()
 	online = null
+
+## a roster pack came from the other player: every menu reads the packs anew
+func _online_packs() -> void:
+	if online.packs_came():
+		locker.read_packs()
+		online.choice = online_choice()
+		online.own = online_own()
 
 ## Play a friend (FriendScreen): the codes, then the online room's page on the connection they opened
 func open_friend() -> void:
@@ -1458,6 +1490,7 @@ func _friend_room(codes: CodeLink, invites: bool, name: String) -> void:
 	var choice := online_choice()
 	var own := online_own()
 	online = OnlineScreen.new("", name, choice, CodeRoom.new(codes, invites, name, choice), own)
+	online.gives = PackShare.gives()
 	if lines_refused:
 		online.note = "Your edited lines cannot be used here: the team's own lines are played."
 	await _online_page()

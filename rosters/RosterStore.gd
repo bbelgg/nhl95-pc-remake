@@ -10,7 +10,12 @@ extends RefCounted
 ## Current saves stage, validate and roll back ordinary runtime failures; they
 ## are not crash-atomic across the final rename sequence.
 
+const SafeFile := preload("res://loaders/SafeFile.gd")
 const FILE_NAMES := ["TEAMS", "KEY", "ATT", "CAREER", "SEASON"]
+## beside the files of a generated overlay: the digest of the pack's databases that were changed (RosterPacks.digest).
+## The changes are for those players; with another version of the pack they wait, and come back with it.
+const MADE_FROM := "made_from.txt"
+
 const OVERLAY_NONE := "none"
 const OVERLAY_VALID := "valid"
 const OVERLAY_INVALID := "invalid"
@@ -72,6 +77,10 @@ static func generated_current_sources(set_index: int, game_files: Node = null) -
 	var dir := DirAccess.open(overlay_path)
 	if dir == null:
 		return result
+	# (one saved before 2027-01-02 does not say what it was made from)
+	var made_from := overlay_path.path_join(MADE_FROM)
+	if FileAccess.file_exists(made_from) and FileAccess.get_file_as_string(made_from).strip_edges() != RosterPacks.digest(set_index):
+		return result
 	var present: Array = []
 	var missing: Array = []
 	for file_name in FILE_NAMES:
@@ -109,6 +118,16 @@ static func generated_current_sources(set_index: int, game_files: Node = null) -
 			"Current overlay is invalid (expected %d teams, found %d)." \
 				% [expected, db.team_count()], overlay_path)
 	return _result(OVERLAY_VALID, overlay, "", overlay_path)
+
+## whether the player's changes to a pack's teams count now
+static func is_edited(set_index: int, game_files: Node = null) -> bool:
+	return RosterSets.is_generated_index(set_index) and generated_current_sources(set_index, game_files)["state"] == OVERLAY_VALID
+
+## the pack goes, and the changes to its teams with it
+static func forget(set_index: int, game_files: Node = null) -> void:
+	var path := generated_overlay_path(set_index, game_files)
+	if path != "" and RosterSets.is_known(set_index):
+		SafeFile.erase(path)
 
 static func generated_overlay_path(set_index: int, game_files: Node = null) -> String:
 	if not RosterSets.is_generated_index(set_index):
@@ -243,6 +262,9 @@ static func _save_generated_overlay(set_index: int, files: Dictionary,
 		if not _fs_write_file(path, files[name], hooks):
 			result["error"] = "Could not write %s to staging." % name
 			return _cleanup_staging_failure(result, [staging], hooks)
+	if not _fs_write_file(staging.path_join(MADE_FROM), RosterPacks.digest(set_index).to_ascii_buffer(), hooks):
+		result["error"] = "Could not write to staging."
+		return _cleanup_staging_failure(result, [staging], hooks)
 	var staged := {}
 	for name in FILE_NAMES:
 		var path := staging.path_join(str(name).to_lower() + ".db")

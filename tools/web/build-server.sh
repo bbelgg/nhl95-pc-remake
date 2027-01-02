@@ -10,14 +10,14 @@ state="$("$root/tools/web/version.sh" state)"
 out="$root/build/server"
 mkdir -p "$out"
 rm -f "$out/nhl95.pck" "$out/nhl95.version.json"
-for private in "$root"/private/{logos,faces} "$root"/private/packs/*/{logos,faces}; do
+for private in "$root"/private/{logos,faces,masks} "$root"/private/packs/*/{logos,faces,masks}; do
   [ ! -d "$private" ] || touch "$private/.gdignore"
 done
 "$godot" --headless --path "$root" --import >/dev/null 2>&1 || true
 "$godot" --headless --path "$root" --export-pack Server "$out/nhl95.pck"
 [ -s "$out/nhl95.pck" ] || { echo "build-server: Godot made no pack" >&2; exit 1; }
-if LC_ALL=C grep -aEq "(faces|logos|hd-art|hd_pack|hd/pack)/([a-z0-9]+/)?[A-Za-z0-9_-]+\.(png|svg|webp)" "$out/nhl95.pck"; then
-  echo "The pack holds private pictures (faces, logos or hd_pack): not built" >&2
+if LC_ALL=C grep -aEq "(faces|logos|masks|hd-art|hd_pack|hd/pack)/([a-z0-9]+/)?[A-Za-z0-9_-]+\.(png|svg|webp)" "$out/nhl95.pck"; then
+  echo "The pack holds private pictures (faces, logos, masks or hd_pack): not built" >&2
   rm -f "$out/nhl95.pck"
   exit 1
 fi

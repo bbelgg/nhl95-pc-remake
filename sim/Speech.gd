@@ -128,15 +128,17 @@ static func playoff_game_round(game_number: int) -> int:
 	return 2 if game_number >= 0x47c else 1
 
 ## say_playoff_game_intro (0x84c41): "tonight at <arena>, an EA Sports game <n> of the <round>
-## between <away> and <home>"
+## between <away> and <home>", without the game and the round when the round has no name
 static func playoff_game_intro(home: String, away: String, game: int, conf: int, round: int) -> PackedStringArray:
 	if home == "" or away == "":
 		return PackedStringArray()
+	if playoff_round(conf, round, true) == "":
+		return game_intro(home, away)
 	return PackedStringArray(["tonight.bar", home + ".rnk", "easports.bar", "gamenum%d.bar" % game, "of.bar",
 		playoff_round(conf, round, true), "between.bar", away + ".awa", "and.bar", home + ".hom"])
 
 ## say_series_result (0x8491c): "(in overtime) <team> have won (game <n> of) the <round>"; the
-## game number is left out when the cup was won (byte_ccca0)
+## game number is left out when the cup was won (byte_ccca0). "<team> have won the game" when the round has no name
 static func series_result(team: String, game: int, conf: int, round: int, overtime: bool, cup_won: bool) -> PackedStringArray:
 	var out := PackedStringArray()
 	if team == "":
@@ -144,6 +146,9 @@ static func series_result(team: String, game: int, conf: int, round: int, overti
 	if overtime:
 		out.append("overtime.bar")
 	out.append_array([team + ".awa", "havewon.bar"])
+	if playoff_round(conf, round, false) == "":
+		out.append("thegame.bar")
+		return out
 	if not cup_won:
 		out.append_array(["gamenum.bar", "gamenum%d.bar" % game, "of.bar"])
 	out.append(playoff_round(conf, round, false))

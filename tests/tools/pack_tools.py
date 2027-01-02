@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The tools for roster packs, on an invented pack: python3 tests/tools/pack_tools.py (a part of tools/check.sh). Needs neither the game's files nor the web."""
-import contextlib, io, json, runpy, struct, sys, tempfile, unittest
+import contextlib, io, json, runpy, shutil, struct, sys, tempfile, unittest, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -66,6 +66,32 @@ class Tools(unittest.TestCase):
         for word in ("hat", "WAVY", "7 colors", "ZZZ"):
             self.assertIn(word, str(said.exception))
         self.assertEqual(before, {p.name: p.read_bytes() for p in self.pack.iterdir()})
+
+    def test_readable_files(self):
+        """A pack of `format` 2 goes into the zip as it is, once the game has read it. (Here without the game.)"""
+        folder, out = self.pack / "harbor_league", self.pack / "out.zip"
+        shutil.copytree(ROOT / "maker/sample/harbor_league", folder)
+        (folder / "logos/NONE.svg").write_text("<svg/>")
+        asked, inside = [], PACKS["main"].__globals__
+        before, inside["game_checks"] = inside["game_checks"], lambda at: asked.append(at.name) or len(asked) < 3
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                PACKS["main"](["zip", str(folder), str(out)])
+                with self.assertRaises(SystemExit) as done:
+                    PACKS["main"](["check", str(folder)])
+                self.assertEqual(done.exception.code, 0)
+                with self.assertRaises(SystemExit) as done:
+                    PACKS["main"](["check", str(folder)])
+                self.assertEqual(done.exception.code, 1)
+                with self.assertRaises(SystemExit):
+                    PACKS["main"](["sum", str(folder)])
+        finally:
+            inside["game_checks"] = before
+        self.assertIn("nothing to sum up", said.getvalue())
+        names = zipfile.ZipFile(out).namelist()
+        self.assertEqual(names[:4], ["harbor_league/" + n for n in ("pack.json", "teams.json", "players.csv", "lines.csv")])
+        self.assertEqual(sorted(names[4:]), [f"harbor_league/logos/{c}.svg" for c in ("ANC", "BRK", "FOX", "OWL", "PIK", "STM")])
+        self.assertEqual(zipfile.ZipFile(out).read(names[0]), (folder / "pack.json").read_bytes())
 
     def test_a_team_without_colors(self):
         with self.assertRaises(SystemExit):

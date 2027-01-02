@@ -123,7 +123,7 @@ straight away instead of the menus (view/App.gd), unless `NHL_FRONTEND` is set.
 | `NGINX` | tests/web/gate.mjs: the nginx program that runs the rules for real; without it they are only read. |
 | `LOBBY` | tests/web/online.mjs and direct.mjs: the lobby server's program (docs/ONLINE.md). Default `recomp-net-server` on `PATH`. |
 | `WEB` | tests/web/online.mjs, direct.mjs and code.mjs: another build of the page than build/web. |
-| `PACK` | tests/web/packs.mjs: the folder of the roster pack it tries with. Default: the first in `private/packs`. |
+| `PACK` | tests/web/packs.mjs: the folder of the roster pack it tries with. Default: the first in `private/packs`. tests/web/maker.mjs: a pack to look through as well. tests/web/share.mjs: the pack whose faces go along, in place of invented ones. |
 | `HOST_PACK` | tests/web/online.mjs and direct.mjs: the pack the match server runs, instead of this source. |
 | `STUN` | tests/web/direct.mjs: the STUN server (host:port) of the `stun` scenario, instead of the site's. |
 | `LATE` | tests/web/code.mjs: after how many seconds the reply is pasted in its scenario `late`. Default 35. |

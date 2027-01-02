@@ -25,8 +25,16 @@ static func location() -> String:
 
 ## Where the pictures of a roster pack may be (`kind`: "logos", "faces" or "masks"), the best first. Those of a pack
 ## that came with the game are here, as pictures stay out of the game's own file.
+## A version that the player put in its place has logos of its own: what it left out is gone.
 static func pictures(pack: RosterPacks.Pack, kind: String) -> Array:
+	if kind == "logos" and PackInstall.is_own(pack):
+		return [pack.dir + kind]
 	return [pack.dir + kind, root + "/packs/%s/%s" % [pack.id, kind]]
+
+## The same, and before it those of the packs of only looks for this set. `pack`: null for NHL 94-95
+static func looks(pack: RosterPacks.Pack, kind: String) -> Array:
+	var number := pack.number if pack != null else RosterSets.ORIGINAL
+	return RosterPacks.looks_of(number).map(func(one: RosterPacks.Pack) -> String: return one.dir + kind)
 
 static func present() -> bool:
 	return FileAccess.file_exists(root + "/manifest.json")

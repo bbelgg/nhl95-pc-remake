@@ -223,9 +223,9 @@ func _nl_sched_model() -> void:
 	var r = LeagueSetup.make_run(LeagueSetup.SETUP_CUSTOM, [{"idx": 0, "name": "A"}], 0x7bff, false, 1)
 	r.sched["xgames"] = 5
 	r.active_col = 1
-	r.mid_cursor = 2
-	r.left_right(1)
 	r.mid_cursor = 3
+	r.left_right(1)
+	r.mid_cursor = 4
 	r.left_right(1)
 	if int(r.sched["xgames"]) != 5:
 		fail("cross-conference value lost on other changes")
@@ -279,9 +279,9 @@ func _nl_sched_assign() -> void:
 	if thin.get(1, {}) == {} or int((thin[1] as Dictionary)["conf"]) != 1:
 		fail("thin assign %s" % str(thin))
 		return
-	# sweep: every roster 2..26, every valid configuration — total, even
+	# sweep: every roster 2..33 and the largest, every valid configuration — total, even
 	# conferences, every team in a division of its own conference
-	for n in range(2, 27):
+	for n: int in range(2, 34) + [League.MAX_TEAMS]:
 		var teams := []
 		for t in n:
 			teams.append(t)
@@ -402,7 +402,7 @@ func _nl_sched_gen() -> void:
 		[[0], 1, 1, 1, 1],
 		[[], 1, 1, 1, 1],
 		[[0, 0], 1, 1, 1, 1],
-		[[0, 26], 1, 1, 1, 1],
+		[[0, League.MAX_TEAMS], 1, 1, 1, 1],
 		[[0, -1], 1, 1, 1, 1],
 		[[0, 1], 0, 1, 1, 1],
 		[[0, 1], 3, 1, 1, 1],
@@ -598,18 +598,19 @@ func _sched_notes_mention(notes: Array) -> bool:
 			return true
 	return false
 
-## oversized custom seasons cannot persist (the schedule table is an engine
-## fixed size: at most SEASON_GAMES fixtures); validation reports it
+## a season of more than MAX_TEAM_GAMES games for a team cannot persist (the
+## team's games are counted in a byte); validation reports it. One of more games
+## than the original's table can
 func _nl_sched_limits() -> void:
 	var full := []
 	for t in 26:
 		full.append(t)
-	var gen := LeagueSchedule.generate_schedule(full, 2, 8, 8, 8)
+	var gen := LeagueSchedule.generate_schedule(full, 2, 8, 8, 8, {}, 8)
 	if not bool(gen.get("ok", false)):
 		fail("oversized config did not generate")
 		return
-	if (gen["fixtures"] as Array).size() <= League.SEASON_GAMES:
-		fail("oversized config is not oversized (%d)" % (gen["fixtures"] as Array).size())
+	if int(gen["games"]) <= League.MAX_TEAM_GAMES:
+		fail("oversized config is not oversized (%d)" % int(gen["games"]))
 		return
 	var l := League.new()
 	var teams := PackedByteArray()
@@ -618,13 +619,13 @@ func _nl_sched_limits() -> void:
 	var sch := PackedByteArray()
 	sch.resize(2 + League.ALL_GAMES * 6)
 	l.files["SCHEDULE"] = sch
-	if l.build_custom_schedule(full, 2, 8, 8, 8) or l.files.has("CUSTOM"):
+	if l.build_custom_schedule(full, 2, 8, 8, 8, {}, 8) or l.files.has("CUSTOM"):
 		fail("oversized schedule persisted")
 		return
 	var r = LeagueSetup.make_run(LeagueSetup.SETUP_CUSTOM, full.map(func(t: int) -> Dictionary: return {"idx": t, "name": "T"}), 0x7bff, false, 1)
 	for t in full:
 		r.included.append({"idx": t})
-	r.sched = {"conf": 2, "div": 8, "cgames": 8, "dgames": 8, "xgames": 1}
+	r.sched = {"conf": 2, "div": 8, "cgames": 8, "dgames": 8, "xgames": 8}
 	if not str(r.validate_schedule()).contains("too large"):
 		fail("oversized schedule validated: %s" % r.validate_schedule())
 		return
@@ -643,8 +644,8 @@ func _nl_sched_limits() -> void:
 	if not m.build_custom_schedule(full, 2, 4, 3, 4):
 		fail("moderate full season refused")
 		return
-	# 26 destination slots only: an EVO slot 26/27 must be refused explicitly,
-	# never written to a sidecar the reader will reject.
+	# a team without a record in this TEAMS.DB of 26 must be refused explicitly,
+	# never written to a sidecar.
 	var badids := League.new()
 	badids.files["TEAMS"] = teams2.duplicate()
 	badids.files["SCHEDULE"] = sch2.duplicate()
