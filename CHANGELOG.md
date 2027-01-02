@@ -264,8 +264,10 @@ With roster packs and the League maker (2 January 2027):
 With the newer rosters (31 December):
 
 - Seventeen NHL 26-27 teams wore wrong or old jersey colors, such as Utah in blue and white instead of black. They now follow this
-  season's jerseys, home and away. So do Calgary and Chicago of NHL 86-87, thirteen teams of SM-Liiga 26-27, eleven of SM-Liiga 92-93,
-  and Canada, Finland, Russia and Switzerland. Utah's name is now Mammoth (1 January 2027).
+  season's jerseys, home and away. So do Calgary and Chicago of NHL 86-87, and Canada, Finland, Russia and Switzerland. Utah's name is
+  now Mammoth (1 January 2027).
+- Both SM-Liiga sets have their original jersey colors again, home and away. Twenty-four teams had other ones since 1 January
+  (2 January 2027).
 - NHL 26-27 players had empty statistics, and some of the best were rated as average, such as Connor Hellebuyck. The cards now show their
   real 2025-26 season and play-offs, and the ratings follow their last three seasons. The same players have the same numbers in the
   national teams. Statistics: MoneyPuck.com and Wikipedia (1 January 2027).

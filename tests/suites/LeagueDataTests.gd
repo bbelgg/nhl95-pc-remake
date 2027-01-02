@@ -228,11 +228,13 @@ func simulated_ratings_tests() -> void:
 	var own: Array = []                        # NHL 94-95: goals, shots and penalty minutes in a game
 	for which: int in sets:
 		var teams := range(sets[which])
+		# six teams play only 30 games in two rounds: too few to tell the better players from luck
+		var rounds := 8 if teams.size() < 10 else 2
 		League.delete("LDRATE")
 		League.srand(12345)
 		var l := League.assemble_league("LDRATE", RosterSets.league_sources(which, false), [], true, Session.save_block(),
 			(0x7bff & ~0xc00 & ~MatchSettings.PERIOD_EXT) | MatchSettings.period_flags(6), false, MatchSettings.CAM_CLOSE,
-			true, teams, League.pinfo_create([]), {"conf": 1, "div": 1, "cgames": 2, "dgames": 2}, {}, 4)
+			true, teams, League.pinfo_create([]), {"conf": 1, "div": 1, "cgames": rounds, "dgames": rounds}, {}, 4)
 		var before := l.file("CAREER").duplicate()
 		l.simulate_rest()
 		var n := l.custom_game_count()
